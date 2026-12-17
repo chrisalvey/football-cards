@@ -14,8 +14,46 @@
                 <h1>🏈 Football Cards</h1>
             </div>
             
-            <div class="button-group">
-                <button id="start-btn" class="btn btn-primary">Start Playing</button>
+            <!-- Current multiplayer game (shown when this browser is in one) -->
+            <div id="mp-session-panel" class="setup-info mp-panel" style="display: none;">
+                <div class="mp-session-title">
+                    Game <span class="game-code" id="mp-session-code"></span>
+                    · playing as <strong id="mp-session-name"></strong>
+                </div>
+                <div class="button-group">
+                    <button id="mp-continue-btn" class="btn btn-primary">Continue Game</button>
+                    <button id="mp-leave-btn" class="btn btn-secondary">Leave Game</button>
+                </div>
+                <div class="leaderboard" id="welcome-leaderboard"></div>
+            </div>
+
+            <div id="solo-panel">
+                <div class="button-group">
+                    <button id="start-btn" class="btn btn-primary">Play Solo</button>
+                    <button id="resume-solo-btn" class="btn btn-secondary" style="display: none;">Resume Solo Game</button>
+                </div>
+            </div>
+
+            <!-- Join or host (hidden when multiplayer isn't configured) -->
+            <div id="mp-join-panel" class="setup-info mp-panel" style="display: none;">
+                <h3>Play With Friends</h3>
+                <form id="join-form" class="join-form" autocomplete="off">
+                    <label>Game code
+                        <input id="join-code" maxlength="5" placeholder="ABCDE" required
+                               autocapitalize="characters" spellcheck="false">
+                    </label>
+                    <label>Your name
+                        <input id="join-name" maxlength="24" placeholder="Name" required>
+                    </label>
+                    <label>PIN (4–8 digits)
+                        <input id="join-pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}"
+                               minlength="4" maxlength="8" placeholder="••••" required>
+                    </label>
+                    <button type="submit" id="join-btn" class="btn btn-primary">Join / Re-join</button>
+                </form>
+                <p class="mp-hint">Lost your progress? Enter the same code, name and PIN to pick up where you left off.</p>
+                <div class="mp-divider">or</div>
+                <button id="host-btn" class="btn btn-secondary">Host New Game</button>
             </div>
             
             <div id="personal-stats" class="setup-info" style="margin-top: 20px;">
@@ -48,6 +86,10 @@
             <div class="setup-info">
                 <h2>Football Cards Game</h2>
                 <p>Watch the game and play matching cards when events happen!</p>
+                <div id="game-code-badge" class="game-code-badge" style="display: none;">
+                    Game <span class="game-code" id="game-code-value"></span>
+                    <span id="sync-status" class="sync-status"></span>
+                </div>
             </div>
 
             <!-- Combo System -->
@@ -89,6 +131,12 @@
                 <div id="player-hand" class="hand-cards"></div>
             </div>
 
+            <!-- Live leaderboard (multiplayer only) -->
+            <div id="game-leaderboard-section" class="hand-section" style="display: none;">
+                <h3>Leaderboard</h3>
+                <div class="leaderboard" id="game-leaderboard"></div>
+            </div>
+
             <div class="button-group">
                 <button id="undo-btn" class="btn btn-secondary">↶ Undo</button>
                 <button id="end-game-btn" class="btn btn-danger">End Game</button>
@@ -99,7 +147,7 @@
         <div id="message-container" class="message-container"></div>
 
         <!-- End Game Modal -->
-        <div id="end-game-modal" class="modal-overlay" style="display: none;">
+        <div id="end-game-modal" class="modal-overlay">
             <div class="modal-content">
                 <div class="modal-title">🏈 Game Complete!</div>
                 
@@ -118,7 +166,7 @@
                     </div>
                 </div>
 
-                <div id="modal-new-best" class="new-best" style="display: none;">
+                <div id="modal-new-best" class="new-best">
                     🏆 NEW PERSONAL BEST!
                 </div>
 
@@ -127,6 +175,9 @@
         </div>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="multiplayer.js"></script>
     <script src="game.js"></script>
 </body>
 </html>

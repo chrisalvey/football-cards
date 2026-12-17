@@ -1,5 +1,8 @@
 class FootballGame {
     constructor() {
+        this.mp = new Multiplayer(window.FOOTBALL_CARDS_CONFIG);
+        this.syncInFlight = false;
+        this.syncPending = false;
         this.resetGameState();
         this.loadStats();
         this.init();
@@ -15,6 +18,8 @@ class FootballGame {
         this.playHistory = [];
         this.discardPile = [];
         this.hasStarterDiscardCard = false;
+        this.finished = false;
+        this.version = 0;
         this.cards = this.generateCards();
     }
     
@@ -30,10 +35,278 @@ class FootballGame {
         localStorage.setItem('football_avg', this.averageScore.toString());
     }
     
-    init() {
+    async init() {
         this.updateStatsDisplay();
         this.setupEventListeners();
-        this.dealHand();
+        this.renderWelcome();
+        await this.resumeMultiplayer();
+    }
+
+    // ---------- Saving and restoring a game in progress ----------
+
+    static SOLO_SAVE_KEY = 'football_solo_game';
+    static MP_SAVE_KEY = 'football_mp_game';
+
+    compactCard(card) {
+        const { id, name, points, type, rarity, category } = card;
+        return { id, name, points, type, rarity, category };
+    }
+
+    expandCard(card) {
+        return { ...card, description: this.getCardDescription(card.name) };
+    }
+
+    serializeState() {
+        const c = card => this.compactCard(card);
+        return {
+            v: 1,
+            version: this.version,
+            score: this.score,
+            comboMultiplier: this.comboMultiplier,
+            chainMultiplier: this.chainMultiplier,
+            cardsPlayed: this.cardsPlayed,
+            defensiveChain: this.defensiveChain,
+            hasStarterDiscardCard: this.hasStarterDiscardCard,
+            finished: this.finished,
+            hand: this.hand.map(c),
+            cards: this.cards.map(c),
+            discardPile: this.discardPile.map(c),
+            playHistory: this.playHistory.map(h => ({ ...h, card: c(h.card) }))
+        };
+    }
+
+    restoreState(state) {
+        if (!state || state.v !== 1) return false;
+        const e = card => this.expandCard(card);
+        this.version = state.version || 0;
+        this.score = state.score;
+        this.comboMultiplier = state.comboMultiplier;
+        this.chainMultiplier = state.chainMultiplier;
+        this.cardsPlayed = state.cardsPlayed;
+        this.defensiveChain = state.defensiveChain;
+        this.hasStarterDiscardCard = state.hasStarterDiscardCard;
+        this.finished = Boolean(state.finished);
+        this.hand = state.hand.map(e);
+        this.cards = state.cards.map(e);
+        this.discardPile = state.discardPile.map(e);
+        this.playHistory = (state.playHistory || []).map(h => ({ ...h, card: e(h.card) }));
+        return true;
+    }
+
+    readLocal(key) {
+        try {
+            return JSON.parse(localStorage.getItem(key) || 'null');
+        } catch {
+            return null;
+        }
+    }
+
+    // Saves after every play: to this browser always, and to the server in multiplayer.
+    persist() {
+        this.version++;
+        const state = this.serializeState();
+        if (this.mp.session) {
+            localStorage.setItem(FootballGame.MP_SAVE_KEY,
+                JSON.stringify({ playerId: this.mp.session.playerId, state }));
+            this.syncToServer();
+        } else if (this.finished) {
+            localStorage.removeItem(FootballGame.SOLO_SAVE_KEY);
+        } else {
+            localStorage.setItem(FootballGame.SOLO_SAVE_KEY, JSON.stringify(state));
+        }
+    }
+
+    // Sends the latest state; if a save is already on its way, sends again once it lands.
+    async syncToServer() {
+        if (this.syncInFlight) {
+            this.syncPending = true;
+            return;
+        }
+        this.syncInFlight = true;
+        this.setSyncStatus('saving…');
+        try {
+            do {
+                this.syncPending = false;
+                await this.mp.saveProgress(this.score, this.cardsPlayed, this.finished, this.serializeState());
+            } while (this.syncPending);
+            this.setSyncStatus('✓ saved');
+            this.refreshLeaderboard();
+        } catch (err) {
+            console.error(err);
+            this.setSyncStatus('⚠ not saved — will retry on next play', true);
+        } finally {
+            this.syncInFlight = false;
+        }
+    }
+
+    setSyncStatus(text, isError = false) {
+        const el = document.getElementById('sync-status');
+        el.textContent = text;
+        el.classList.toggle('error', isError);
+    }
+
+    // ---------- Multiplayer ----------
+
+    async resumeMultiplayer() {
+        if (!this.mp.enabled || !this.mp.loadSavedSession()) return;
+        try {
+            const row = await this.mp.resume();
+            if (row) this.enterMultiplayerGame(row);
+        } catch (err) {
+            console.error(err);
+            this.showMessage('Could not reach the game server. Playing offline.', 'info');
+        }
+        this.renderWelcome();
+    }
+
+    // Uses whichever copy of the game is newer: this browser's or the server's.
+    enterMultiplayerGame(row) {
+        const local = this.readLocal(FootballGame.MP_SAVE_KEY);
+        const localState = local && local.playerId === row.player_id ? local.state : null;
+        const serverState = row.state;
+        const best = [localState, serverState]
+            .filter(Boolean)
+            .sort((a, b) => (b.version || 0) - (a.version || 0))[0];
+
+        this.resetGameState();
+        if (best) {
+            this.restoreState(best);
+            this.finished = this.finished || row.finished;
+            if (best === localState && (!serverState || localState.version > serverState.version)) {
+                this.syncToServer();
+            }
+        } else {
+            this.dealHand();
+            this.persist();
+        }
+
+        document.getElementById('game-code-badge').style.display = 'block';
+        document.getElementById('game-code-value').textContent = row.game_code;
+        document.getElementById('game-leaderboard-section').style.display = 'block';
+        this.refreshLeaderboard();
+        this.mp.subscribe(() => this.refreshLeaderboard());
+        this.renderWelcome();
+    }
+
+    async handleJoin(event) {
+        event.preventDefault();
+        const code = document.getElementById('join-code').value.trim();
+        const name = document.getElementById('join-name').value.trim();
+        const pin = document.getElementById('join-pin').value.trim();
+        await this.joinGame(code, name, pin);
+    }
+
+    async joinGame(code, name, pin) {
+        const btn = document.getElementById('join-btn');
+        btn.disabled = true;
+        try {
+            const row = await this.mp.join(code, name, pin);
+            document.getElementById('join-pin').value = '';
+            this.enterMultiplayerGame(row);
+            if (row.rejoined) {
+                this.showMessage(`Welcome back, ${row.player_name}! Score restored: ${this.score}`, 'success');
+            } else {
+                this.showMessage(`Joined game ${row.game_code}!`, 'success');
+            }
+            if (!this.finished) this.showScreen('game-screen');
+        } catch (err) {
+            this.showMessage(err.message, 'info');
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async hostGame() {
+        const nameEl = document.getElementById('join-name');
+        const pinEl = document.getElementById('join-pin');
+        if (!nameEl.reportValidity() || !pinEl.reportValidity()) {
+            this.showMessage('Enter your name and a PIN first, then tap Host.', 'info');
+            return;
+        }
+        try {
+            const code = await this.mp.createGame();
+            document.getElementById('join-code').value = code;
+            await this.joinGame(code, nameEl.value.trim(), pinEl.value.trim());
+            this.showMessage(`Game ${code} created — share this code with friends!`, 'special');
+        } catch (err) {
+            this.showMessage(err.message, 'info');
+        }
+    }
+
+    leaveMultiplayer() {
+        const code = this.mp.session && this.mp.session.gameCode;
+        this.mp.leave();
+        localStorage.removeItem(FootballGame.MP_SAVE_KEY);
+        this.resetGameState();
+        document.getElementById('game-code-badge').style.display = 'none';
+        document.getElementById('game-leaderboard-section').style.display = 'none';
+        this.renderWelcome();
+        this.showMessage(`Left game ${code}. Re-join any time with your name and PIN.`, 'info');
+    }
+
+    async refreshLeaderboard() {
+        if (!this.mp.session) return;
+        try {
+            this.renderLeaderboard(await this.mp.fetchLeaderboard());
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    renderLeaderboard(rows) {
+        ['welcome-leaderboard', 'game-leaderboard'].forEach(id => {
+            const container = document.getElementById(id);
+            container.innerHTML = '';
+            if (!rows.length) {
+                const empty = document.createElement('div');
+                empty.className = 'leaderboard-empty';
+                empty.textContent = 'No players yet';
+                container.appendChild(empty);
+                return;
+            }
+            rows.forEach((row, i) => {
+                const div = document.createElement('div');
+                div.className = 'leaderboard-row';
+                if (this.mp.session && row.id === this.mp.session.playerId) div.classList.add('me');
+
+                const rank = document.createElement('span');
+                rank.className = 'leaderboard-rank';
+                rank.textContent = i + 1;
+
+                const name = document.createElement('span');
+                name.className = 'leaderboard-name';
+                name.textContent = row.name;
+                const meta = document.createElement('div');
+                meta.className = 'leaderboard-meta';
+                meta.textContent = `${row.cards_played} cards${row.finished ? ' · final' : ''}`;
+                name.appendChild(meta);
+
+                const score = document.createElement('span');
+                score.className = 'leaderboard-score';
+                score.textContent = row.score;
+
+                div.append(rank, name, score);
+                container.appendChild(div);
+            });
+        });
+    }
+
+    renderWelcome() {
+        const inGame = Boolean(this.mp.session);
+        document.getElementById('mp-session-panel').style.display = inGame ? 'block' : 'none';
+        document.getElementById('solo-panel').style.display = inGame ? 'none' : 'block';
+        document.getElementById('mp-join-panel').style.display = !inGame && this.mp.enabled ? 'block' : 'none';
+
+        if (inGame) {
+            document.getElementById('mp-session-code').textContent = this.mp.session.gameCode;
+            document.getElementById('mp-session-name').textContent = this.mp.session.playerName;
+            document.getElementById('mp-continue-btn').style.display = this.finished ? 'none' : 'block';
+        } else {
+            const saved = this.readLocal(FootballGame.SOLO_SAVE_KEY);
+            document.getElementById('resume-solo-btn').style.display =
+                saved && !saved.finished ? 'block' : 'none';
+            document.getElementById('start-btn').textContent = saved ? 'New Solo Game' : 'Play Solo';
+        }
     }
     
     generateCards() {
@@ -150,14 +423,40 @@ class FootballGame {
     
     setupEventListeners() {
         document.getElementById('start-btn').onclick = () => this.startGame();
+        document.getElementById('resume-solo-btn').onclick = () => this.resumeSoloGame();
+        document.getElementById('join-form').onsubmit = (e) => this.handleJoin(e);
+        document.getElementById('host-btn').onclick = () => this.hostGame();
+        document.getElementById('mp-continue-btn').onclick = () => this.continueGame();
+        document.getElementById('mp-leave-btn').onclick = () => this.leaveMultiplayer();
         document.getElementById('end-game-btn').onclick = () => this.endGame();
         document.getElementById('undo-btn').onclick = () => this.undoLastPlay();
         document.getElementById('modal-continue-btn').onclick = () => this.closeEndGameModal();
     }
     
     startGame() {
+        this.resetGameState();
+        this.dealHand();
+        this.persist();
+        this.updateComboDisplay();
         this.showScreen('game-screen');
         this.showMessage('Game started! Good luck!', 'success');
+    }
+
+    resumeSoloGame() {
+        this.resetGameState();
+        if (!this.restoreState(this.readLocal(FootballGame.SOLO_SAVE_KEY))) {
+            this.startGame();
+            return;
+        }
+        this.continueGame();
+        this.showMessage(`Game resumed — score ${this.score}`, 'success');
+    }
+
+    continueGame() {
+        this.displayHand();
+        this.updateDisplay();
+        this.updateComboDisplay();
+        this.showScreen('game-screen');
     }
     
     playCard(cardIndex) {
@@ -181,6 +480,8 @@ class FootballGame {
         this.displayHand();
         this.updateDisplay();
         this.checkMilestoneBonus();
+        this.updateDisplay();
+        this.persist();
     }
     
     processCard(card) {
@@ -356,6 +657,7 @@ class FootballGame {
         this.showMessage(`Discarded ${cardToDiscard.name} back to deck`, 'info');
         this.displayHand();
         this.updateDisplay();
+        this.persist();
     }
     
     checkMilestoneBonus() {
@@ -401,6 +703,7 @@ class FootballGame {
         this.updateDisplay();
         this.updateComboDisplay();
         this.showMessage('Move undone', 'info');
+        this.persist();
     }
     
     saveToHistory(card, cardIndex) {
@@ -577,6 +880,8 @@ class FootballGame {
         
         this.updateStats();
         this.saveStats();
+        this.finished = true;
+        this.persist();
         this.showEndGameModal(baseScore, cardsInHand, handPenalty, finalScore, isNewBest);
     }
     
@@ -613,10 +918,10 @@ class FootballGame {
     
     closeEndGameModal() {
         document.getElementById('end-game-modal').classList.remove('active');
-        this.resetGameState();
-        this.dealHand();
+        if (!this.mp.session) this.resetGameState();
         this.showScreen('welcome-screen');
         this.updateStatsDisplay();
+        this.renderWelcome();
     }
     
     updateStatsDisplay() {
