@@ -5,14 +5,13 @@ friends can join with a code and compete on a live leaderboard.
 
 ## How multiplayer works
 
-- **Host:** on the start screen pick **Host a Game**, enter your name and a 4–8
-  digit secret code (the app's word for your PIN), tap **Create Game**, then tap 📨
+- **Host:** on the start screen pick **Host a Game**, enter your name, tap **Create Game**, then tap 📨
   to send friends a link (or just tell them the 5-character game code). The link
   opens the game with the code already filled in.
-- **Join:** pick **Join a Game** and enter the game code, your name and a secret
-  code you make up.
+- **Join:** pick **Join a Game** and enter the game code and your name. That's all:
+  there is no password.
 - **Re-join:** if you clear your browser, switch phones or lose your progress,
-  enter the same game code, name and secret code. Your score, hand and deck come
+  enter the same game code and name. Your score, hand and deck come
   back exactly as they were. On the same device, refreshing the page reconnects
   automatically, and when a sleeping phone wakes up it catches up on the feed,
   the leaderboard and any save that didn't go through.
@@ -34,7 +33,9 @@ friends can join with a code and compete on a live leaderboard.
 - **Ending:** only the host sees **End Game**. After an "are you sure?" check it
   ends the game for everyone: cards left in each hand count against that player,
   every screen shows its final score, and no one can play or join after that.
-- Five wrong secret codes for a name lock it for 5 minutes.
+- Anyone who types an existing player's name gets that player's game. That's on
+  purpose, to keep joining simple. (The database still takes a PIN; the app sends
+  the same one, 0000, for everyone.)
 
 - **Game codes** are 5 uppercase letters and digits (no 0, O, 1 or I). Whatever
   case people type, it's shown and sent in uppercase. A wrong code gets

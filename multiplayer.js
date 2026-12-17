@@ -54,8 +54,7 @@ class Multiplayer {
         const rows = await this.rpc('join_game', { p_code: code, p_name: name, p_pin: pin });
         const row = rows[0];
         if (!row || !row.player_id) {
-            throw new Error(`Someone named "${name}" is already in game ${String(code).toUpperCase()}. ` +
-                "If that's you, enter the secret code you picked when you first joined. If not, use a different name.");
+            throw new Error(`"${name}" was set up with an old secret code. Try a different name.`);
         }
         this.setSession(row);
         return row;
@@ -86,7 +85,7 @@ class Multiplayer {
             p_state: state,
             p_events: events.length ? events : null
         });
-        if (!ok) throw new Error('This browser is no longer signed in to the game. Re-join with your name and secret code.');
+        if (!ok) throw new Error('This browser is no longer signed in to the game. Re-join with the same name.');
     }
 
     // Host only: ends the game for everyone and works out final scores.

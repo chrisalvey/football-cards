@@ -242,7 +242,7 @@ class FootballGame {
         document.getElementById('join-btn').textContent = host ? 'Create Game' : 'Join Game';
         document.getElementById('join-hint').textContent = host
             ? "You'll get a game code and an invite link to send. As host, you end the game at the final whistle."
-            : 'Rejoining? Enter the same game code, name and secret code to pick up where you left off.';
+            : 'Rejoining? Enter the same game code and name to pick up where you left off.';
     }
 
     // The screen came back on (or the network did): live updates may have been missed.
@@ -289,16 +289,18 @@ class FootballGame {
         }
         const code = document.getElementById('join-code').value.trim();
         const name = document.getElementById('join-name').value.trim();
-        const pin = document.getElementById('join-pin').value.trim();
-        await this.joinGame(code, name, pin);
+        await this.joinGame(code, name);
     }
 
-    async joinGame(code, name, pin) {
+    // Players join with just a name. The server still wants a PIN, so everyone
+    // shares this one: re-joining with the same name restores that player's game.
+    static SHARED_PIN = '0000';
+
+    async joinGame(code, name) {
         const btn = document.getElementById('join-btn');
         btn.disabled = true;
         try {
-            const row = await this.mp.join(code, name, pin);
-            document.getElementById('join-pin').value = '';
+            const row = await this.mp.join(code, name, FootballGame.SHARED_PIN);
             this.enterMultiplayerGame(row);
             if (row.game_status === 'ended') {
                 this.showMessage(`Game ${row.game_code} is over. Your final score: ${this.score}`, 'info');
@@ -372,9 +374,8 @@ class FootballGame {
 
     async hostGame() {
         const nameEl = document.getElementById('join-name');
-        const pinEl = document.getElementById('join-pin');
-        if (!nameEl.reportValidity() || !pinEl.reportValidity()) {
-            this.showMessage('Enter your name and a secret code first.', 'info');
+        if (!nameEl.reportValidity()) {
+            this.showMessage('Enter your name first.', 'info');
             return;
         }
         const btn = document.getElementById('join-btn');
@@ -382,7 +383,7 @@ class FootballGame {
         try {
             const code = await this.mp.createGame();
             document.getElementById('join-code').value = code;
-            await this.joinGame(code, nameEl.value.trim(), pinEl.value.trim());
+            await this.joinGame(code, nameEl.value.trim());
             this.showMessage(`Game ${code} created — tap 📨 to send the invite to friends!`, 'special');
         } catch (err) {
             this.showMessage(err.message, 'info');
@@ -422,7 +423,7 @@ class FootballGame {
         }
     }
 
-    // Opening an invite link fills in the game code, so friends only add a name and secret code.
+    // Opening an invite link fills in the game code, so friends only add a name.
     applyInviteLink() {
         const params = new URLSearchParams(window.location.search);
         const code = (params.get('code') || '').trim().toUpperCase();
@@ -443,7 +444,7 @@ class FootballGame {
         const panel = document.getElementById('mp-join-panel');
         panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
         document.getElementById('join-name').focus({ preventScroll: true });
-        this.showMessage(`Invited to game ${code} — enter your name and make up a secret code to join.`, 'special');
+        this.showMessage(`Invited to game ${code} — enter your name to join.`, 'special');
     }
 
     // ---------- Play-by-play feed ----------
@@ -722,7 +723,7 @@ class FootballGame {
         this.showTab('cards');
         this.updateEndGameButton();
         this.renderWelcome();
-        this.showMessage(`Left game ${code}. Re-join any time with your name and secret code.`, 'info');
+        this.showMessage(`Left game ${code}. Re-join any time with the same name.`, 'info');
     }
 
     async refreshLeaderboard() {
