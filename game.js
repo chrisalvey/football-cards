@@ -179,6 +179,9 @@ class FootballGame {
             this.dealHand();
             this.persist();
         }
+        this.displayHand();
+        this.updateDisplay();
+        this.updateComboDisplay();
 
         document.getElementById('game-code-badge').style.display = 'block';
         document.getElementById('game-code-value').textContent = row.game_code;
