@@ -322,7 +322,41 @@ class FootballGame {
         }
     }
 
+    // One-line summary at the top of the game screen, e.g. "2nd of 5 · leader: Sam 24".
+    renderStandings(rows) {
+        const el = document.getElementById('standings-line');
+        const me = this.mp.session && rows.find(r => r.id === this.mp.session.playerId);
+        if (!me) {
+            el.style.display = 'none';
+            return;
+        }
+        const ordinal = n => {
+            const v = n % 100;
+            return n + (['th', 'st', 'nd', 'rd'][(v - 20) % 10] || ['th', 'st', 'nd', 'rd'][v] || 'th');
+        };
+        const rank = 1 + rows.filter(r => r.score > me.score).length;
+        const tied = rows.some(r => r.id !== me.id && r.score === me.score);
+
+        let text;
+        if (rows.length === 1) {
+            text = '1st of 1 · waiting for friends to join';
+        } else if (rows.every(r => r.score === rows[0].score)) {
+            text = `${rows.length} players · all tied at ${me.score}`;
+        } else if (rank === 1 && tied) {
+            text = `tied for 1st of ${rows.length}`;
+        } else if (rank === 1) {
+            const runnerUp = rows.find(r => r.id !== me.id);
+            text = `1st of ${rows.length} · you lead by ${me.score - runnerUp.score}`;
+        } else {
+            const leader = rows[0];
+            text = `${tied ? 'tied ' : ''}${ordinal(rank)} of ${rows.length} · leader: ${leader.name} ${leader.score}`;
+        }
+        el.textContent = `🏆 ${text} ›`;
+        el.style.display = '';
+    }
+
     renderLeaderboard(rows) {
+        this.renderStandings(rows);
         ['welcome-leaderboard', 'game-leaderboard'].forEach(id => {
             const container = document.getElementById(id);
             container.innerHTML = '';
@@ -340,7 +374,8 @@ class FootballGame {
 
                 const rank = document.createElement('span');
                 rank.className = 'leaderboard-rank';
-                rank.textContent = i + 1;
+                // Tied scores share a rank (1, 2, 2, 4), matching the standings line.
+                rank.textContent = 1 + rows.filter(r => r.score > row.score).length;
 
                 const name = document.createElement('span');
                 name.className = 'leaderboard-name';
@@ -497,6 +532,9 @@ class FootballGame {
         document.getElementById('host-btn').onclick = () => this.hostGame();
         document.getElementById('mp-continue-btn').onclick = () => this.continueGame();
         document.getElementById('mp-leave-btn').onclick = () => this.leaveMultiplayer();
+        document.getElementById('standings-line').onclick = () => {
+            document.getElementById('game-leaderboard-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
         document.getElementById('end-game-btn').onclick = () => this.confirmEndGame();
         document.getElementById('confirm-yes-btn').onclick = () => this.closeConfirm(true);
         document.getElementById('confirm-no-btn').onclick = () => this.closeConfirm(false);
