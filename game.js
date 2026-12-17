@@ -40,6 +40,7 @@ class FootballGame {
         this.setupEventListeners();
         this.renderWelcome();
         await this.resumeMultiplayer();
+        this.applyInviteLink();
     }
 
     // ---------- Saving and restoring a game in progress ----------
@@ -230,10 +231,64 @@ class FootballGame {
             const code = await this.mp.createGame();
             document.getElementById('join-code').value = code;
             await this.joinGame(code, nameEl.value.trim(), pinEl.value.trim());
-            this.showMessage(`Game ${code} created — share this code with friends!`, 'special');
+            this.showMessage(`Game ${code} created — tap Share Invite to send it to friends!`, 'special');
         } catch (err) {
             this.showMessage(err.message, 'info');
         }
+    }
+
+    // ---------- Invite links: ...?code=ABCDE ----------
+
+    inviteUrl(code) {
+        const url = new URL(window.location.href);
+        url.search = '';
+        url.hash = '';
+        url.searchParams.set('code', code);
+        return url.toString();
+    }
+
+    async shareInvite() {
+        const code = this.mp.session && this.mp.session.gameCode;
+        if (!code) return;
+        const url = this.inviteUrl(code);
+        const text = `Join my Football Cards game! Code: ${code}`;
+        if (navigator.share) {
+            try {
+                await navigator.share({ title: 'Football Cards', text, url });
+                return;
+            } catch (err) {
+                if (err.name === 'AbortError') return;  // closed the share sheet
+            }
+        }
+        try {
+            await navigator.clipboard.writeText(`${text}\n${url}`);
+            this.showMessage('Invite link copied — paste it to your friends!', 'success');
+        } catch {
+            window.prompt('Copy this invite link:', url);
+        }
+    }
+
+    // Opening an invite link fills in the game code, so friends only add a name and PIN.
+    applyInviteLink() {
+        const params = new URLSearchParams(window.location.search);
+        const code = (params.get('code') || '').trim().toUpperCase();
+        if (!code) return;
+        params.delete('code');
+        const query = params.toString();
+        history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash);
+
+        if (!/^[A-Z2-9]{5}$/.test(code) || !this.mp.enabled) return;
+        if (this.mp.session) {
+            if (this.mp.session.gameCode !== code) {
+                this.showMessage(`You're in game ${this.mp.session.gameCode}. Leave it to join ${code}.`, 'info');
+            }
+            return;
+        }
+        document.getElementById('join-code').value = code;
+        const panel = document.getElementById('mp-join-panel');
+        panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById('join-name').focus({ preventScroll: true });
+        this.showMessage(`Invited to game ${code} — enter your name and a PIN to join.`, 'special');
     }
 
     leaveMultiplayer() {
@@ -434,6 +489,9 @@ class FootballGame {
         document.getElementById('end-game-btn').onclick = () => this.endGame();
         document.getElementById('undo-btn').onclick = () => this.undoLastPlay();
         document.getElementById('modal-continue-btn').onclick = () => this.closeEndGameModal();
+        document.querySelectorAll('.share-invite-btn').forEach(btn => {
+            btn.onclick = () => this.shareInvite();
+        });
     }
     
     startGame() {

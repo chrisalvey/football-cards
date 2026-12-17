@@ -573,6 +573,26 @@ body {
     font-size: 0.95em;
 }
 
+.share-invite-btn {
+    margin-bottom: 15px;
+}
+
+.share-invite-small {
+    margin: 0 0 0 8px;
+    padding: 3px 10px;
+    border: 1px solid rgba(255,255,255,0.4);
+    border-radius: 999px;
+    background: rgba(255,255,255,0.12);
+    color: inherit;
+    font: inherit;
+    font-size: 0.85em;
+    cursor: pointer;
+}
+
+.share-invite-small:hover {
+    background: rgba(255,255,255,0.22);
+}
+
 .sync-status {
     margin-left: 6px;
     font-size: 0.85em;

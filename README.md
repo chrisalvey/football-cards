@@ -5,8 +5,9 @@ host a game so friends can join with a code and compete on a live leaderboard.
 
 ## How multiplayer works
 
-- **Host:** enter your name and a 4–8 digit PIN, tap **Host New Game**, and share
-  the 5-character game code.
+- **Host:** enter your name and a 4–8 digit PIN, tap **Host New Game**, then tap
+  **Share Invite** to send friends a link (or just tell them the 5-character code).
+  The link opens the game with the code already filled in.
 - **Join:** enter the code, your name and a PIN.
 - **Re-join:** if you clear your browser, switch phones or lose your progress,
   enter the same code, name and PIN. Your score, hand and deck come back exactly as
