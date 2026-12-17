@@ -13,6 +13,9 @@ host a game so friends can join with a code and compete on a live leaderboard.
   enter the same code, name and PIN. Your score, hand and deck come back exactly as
   they were. On the same device, refreshing the page reconnects automatically.
 - Every play is saved to the database. The leaderboard updates live for everyone.
+- **Ending:** only the host sees **End Game**. After an "are you sure?" check it
+  ends the game for everyone: cards left in each hand count against that player,
+  every screen shows its final score, and no one can play or join after that.
 - Five wrong PINs for a name lock it for 5 minutes.
 
 Solo games are saved in the browser, so a refresh offers **Resume Solo Game**.
@@ -26,7 +29,7 @@ is plenty for this game.
 
 1. Create a project at supabase.com.
 2. Open **SQL Editor**, paste in
-   `supabase/migrations/20261217000000_multiplayer.sql`, and run it.
+   each file in `supabase/migrations/`, oldest first, and run it.
    (Or, with the Supabase CLI: `supabase link` then `supabase db push`.)
 3. Under **Project Settings → API**, copy the **Project URL** and the
    **anon public** key into `config.js`.

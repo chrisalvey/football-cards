@@ -713,3 +713,37 @@ body {
 #modal-new-best.active {
     display: block;
 }
+
+/* ---------- End-game confirmation ---------- */
+#confirm-modal {
+    display: none;
+}
+
+#confirm-modal.active {
+    display: flex;
+}
+
+.confirm-content {
+    max-width: 420px;
+}
+
+.confirm-title {
+    font-size: 1.5em;
+    color: #ff8a80;
+}
+
+.confirm-text {
+    margin-bottom: 20px;
+    line-height: 1.5;
+    opacity: 0.9;
+}
+
+.modal-subtitle {
+    margin: -10px 0 10px;
+    opacity: 0.85;
+}
+
+.host-only-note {
+    text-align: center;
+    margin-top: 4px;
+}

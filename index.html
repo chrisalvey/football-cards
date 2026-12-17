@@ -143,15 +143,29 @@
                 <button id="undo-btn" class="btn btn-secondary">↶ Undo</button>
                 <button id="end-game-btn" class="btn btn-danger">End Game</button>
             </div>
+            <p id="host-only-note" class="mp-hint host-only-note" style="display: none;">Only the host can end this game.</p>
         </div>
 
         <!-- Message Container -->
         <div id="message-container" class="message-container"></div>
 
+        <!-- "Are you sure?" box for ending a game -->
+        <div id="confirm-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+            <div class="modal-content confirm-content">
+                <div class="modal-title confirm-title" id="confirm-title">End the game?</div>
+                <p id="confirm-text" class="confirm-text"></p>
+                <div class="button-group">
+                    <button id="confirm-yes-btn" class="btn btn-danger">End Game</button>
+                    <button id="confirm-no-btn" class="btn btn-secondary">Keep Playing</button>
+                </div>
+            </div>
+        </div>
+
         <!-- End Game Modal -->
         <div id="end-game-modal" class="modal-overlay">
             <div class="modal-content">
                 <div class="modal-title">🏈 Game Complete!</div>
+                <p id="modal-subtitle" class="modal-subtitle" style="display: none;"></p>
                 
                 <div class="score-breakdown">
                     <div class="score-line">

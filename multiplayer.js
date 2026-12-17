@@ -4,7 +4,7 @@ class Multiplayer {
         const cfg = config || {};
         this.enabled = Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase);
         this.client = this.enabled ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
-        this.session = null;   // { playerId, token, gameId, gameCode, playerName }
+        this.session = null;   // { playerId, token, gameId, gameCode, playerName, isHost, gameStatus }
         this.channel = null;
     }
 
@@ -24,7 +24,9 @@ class Multiplayer {
             token: row.token,
             gameId: row.game_id,
             gameCode: row.game_code,
-            playerName: row.player_name
+            playerName: row.player_name,
+            isHost: Boolean(row.is_host),
+            gameStatus: row.game_status || 'active'
         };
         localStorage.setItem(Multiplayer.SESSION_KEY, JSON.stringify(this.session));
     }
@@ -83,6 +85,16 @@ class Multiplayer {
         if (!ok) throw new Error('This browser is no longer signed in to the game. Re-join with your name and PIN.');
     }
 
+    // Host only: ends the game for everyone and works out final scores.
+    async endGame() {
+        const ok = await this.rpc('end_game', {
+            p_player_id: this.session.playerId,
+            p_token: this.session.token
+        });
+        if (!ok) throw new Error('Only the host can end this game.');
+        this.session.gameStatus = 'ended';
+    }
+
     async fetchLeaderboard() {
         const { data, error } = await this.client
             .from('players')
@@ -93,14 +105,20 @@ class Multiplayer {
         return data;
     }
 
-    // Calls onChange whenever any player in this game scores.
-    subscribe(onChange) {
+    // Calls onChange whenever any player in this game scores,
+    // and onGameEnded when the host ends the game.
+    subscribe(onChange, onGameEnded) {
         this.unsubscribe();
         this.channel = this.client
             .channel(`game-${this.session.gameId}`)
             .on('postgres_changes',
                 { event: '*', schema: 'public', table: 'players', filter: `game_id=eq.${this.session.gameId}` },
                 () => onChange())
+            .on('postgres_changes',
+                { event: 'UPDATE', schema: 'public', table: 'games', filter: `id=eq.${this.session.gameId}` },
+                payload => {
+                    if (payload.new && payload.new.status === 'ended' && onGameEnded) onGameEnded();
+                })
             .subscribe();
     }
 

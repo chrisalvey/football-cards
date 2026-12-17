@@ -134,6 +134,11 @@ class FootballGame {
             this.refreshLeaderboard();
         } catch (err) {
             console.error(err);
+            if (/has ended/.test(err.message)) {
+                this.setSyncStatus('');
+                this.finishMultiplayerGame();
+                return;
+            }
             this.setSyncStatus('⚠ not saved — will retry on next play', true);
         } finally {
             this.syncInFlight = false;
@@ -165,7 +170,8 @@ class FootballGame {
         const local = this.readLocal(FootballGame.MP_SAVE_KEY);
         const localState = local && local.playerId === row.player_id ? local.state : null;
         const serverState = row.state;
-        const best = [localState, serverState]
+        // Once the host has ended the game, the server's final copy wins.
+        const best = row.game_status === 'ended' && serverState ? serverState : [localState, serverState]
             .filter(Boolean)
             .sort((a, b) => (b.version || 0) - (a.version || 0))[0];
 
@@ -173,7 +179,8 @@ class FootballGame {
         if (best) {
             this.restoreState(best);
             this.finished = this.finished || row.finished;
-            if (best === localState && (!serverState || localState.version > serverState.version)) {
+            if (best === localState && row.game_status !== 'ended' &&
+                (!serverState || localState.version > serverState.version)) {
                 this.syncToServer();
             }
         } else {
@@ -188,7 +195,8 @@ class FootballGame {
         document.getElementById('game-code-value').textContent = row.game_code;
         document.getElementById('game-leaderboard-section').style.display = 'block';
         this.refreshLeaderboard();
-        this.mp.subscribe(() => this.refreshLeaderboard());
+        this.mp.subscribe(() => this.refreshLeaderboard(), () => this.finishMultiplayerGame());
+        this.updateEndGameButton();
         this.renderWelcome();
     }
 
@@ -207,7 +215,9 @@ class FootballGame {
             const row = await this.mp.join(code, name, pin);
             document.getElementById('join-pin').value = '';
             this.enterMultiplayerGame(row);
-            if (row.rejoined) {
+            if (row.game_status === 'ended') {
+                this.showMessage(`Game ${row.game_code} is over. Your final score: ${this.score}`, 'info');
+            } else if (row.rejoined) {
                 this.showMessage(`Welcome back, ${row.player_name}! Score restored: ${this.score}`, 'success');
             } else {
                 this.showMessage(`Joined game ${row.game_code}!`, 'success');
@@ -298,6 +308,7 @@ class FootballGame {
         this.resetGameState();
         document.getElementById('game-code-badge').style.display = 'none';
         document.getElementById('game-leaderboard-section').style.display = 'none';
+        this.updateEndGameButton();
         this.renderWelcome();
         this.showMessage(`Left game ${code}. Re-join any time with your name and PIN.`, 'info');
     }
@@ -486,7 +497,15 @@ class FootballGame {
         document.getElementById('host-btn').onclick = () => this.hostGame();
         document.getElementById('mp-continue-btn').onclick = () => this.continueGame();
         document.getElementById('mp-leave-btn').onclick = () => this.leaveMultiplayer();
-        document.getElementById('end-game-btn').onclick = () => this.endGame();
+        document.getElementById('end-game-btn').onclick = () => this.confirmEndGame();
+        document.getElementById('confirm-yes-btn').onclick = () => this.closeConfirm(true);
+        document.getElementById('confirm-no-btn').onclick = () => this.closeConfirm(false);
+        document.getElementById('confirm-modal').onclick = (e) => {
+            if (e.target.id === 'confirm-modal') this.closeConfirm(false);  // tap outside the box
+        };
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && this.confirmResolve) this.closeConfirm(false);
+        });
         document.getElementById('undo-btn').onclick = () => this.undoLastPlay();
         document.getElementById('modal-continue-btn').onclick = () => this.closeEndGameModal();
         document.querySelectorAll('.share-invite-btn').forEach(btn => {
@@ -496,6 +515,7 @@ class FootballGame {
     
     startGame() {
         this.resetGameState();
+        this.updateEndGameButton();
         this.dealHand();
         this.persist();
         this.updateComboDisplay();
@@ -521,6 +541,7 @@ class FootballGame {
     }
     
     playCard(cardIndex) {
+        if (this.finished) return;
         if (cardIndex < 0 || cardIndex >= this.hand.length) return;
         
         const card = this.hand[cardIndex];
@@ -736,6 +757,7 @@ class FootballGame {
     }
     
     undoLastPlay() {
+        if (this.finished) return;
         if (this.playHistory.length === 0) {
             this.showMessage('No moves to undo', 'info');
             return;
@@ -930,6 +952,102 @@ class FootballGame {
         }
     }
     
+    // ---------- Ending a game ----------
+
+    // Shows the "are you sure?" box; resolves true if they confirm.
+    askConfirm(title, text, yesLabel) {
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-text').textContent = text;
+        document.getElementById('confirm-yes-btn').textContent = yesLabel;
+        document.getElementById('confirm-modal').classList.add('active');
+        document.getElementById('confirm-no-btn').focus();
+        return new Promise(resolve => { this.confirmResolve = resolve; });
+    }
+
+    closeConfirm(answer) {
+        document.getElementById('confirm-modal').classList.remove('active');
+        const resolve = this.confirmResolve;
+        this.confirmResolve = null;
+        if (resolve) resolve(answer);
+    }
+
+    async confirmEndGame() {
+        if (this.finished) return;
+        const session = this.mp.session;
+
+        if (!session) {
+            const yes = await this.askConfirm('End your game?',
+                'Cards left in your hand count against your score. This can\'t be undone.',
+                'End Game');
+            if (yes) this.endGame();
+            return;
+        }
+
+        if (!session.isHost) {
+            this.showMessage('Only the host can end the game.', 'info');
+            return;
+        }
+        const yes = await this.askConfirm('End the game for everyone?',
+            'Every player\'s final score is locked in, and cards left in each hand count against them. ' +
+            'No one can play or join after this. This can\'t be undone.',
+            'End for Everyone');
+        if (!yes) return;
+
+        const btn = document.getElementById('end-game-btn');
+        btn.disabled = true;
+        try {
+            await this.mp.endGame();
+            await this.finishMultiplayerGame();
+        } catch (err) {
+            this.showMessage(err.message, 'info');
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    // Runs on every player's screen when the host ends the game:
+    // loads the final score the server worked out and shows the results.
+    async finishMultiplayerGame() {
+        // Already finished: the host's own tap and the live update both land here.
+        if (this.finishingMp || this.finished || !this.mp.session) return;
+        this.finishingMp = true;
+        try {
+            const row = await this.mp.resume();
+            if (!row || row.game_status !== 'ended') return;
+            if (row.state) this.restoreState(row.state);
+            this.score = row.score;
+            this.finished = true;
+            localStorage.setItem(FootballGame.MP_SAVE_KEY,
+                JSON.stringify({ playerId: row.player_id, state: this.serializeState() }));
+
+            const handPenalty = this.hand.reduce((total, card) => total + card.points, 0);
+            const finalScore = row.score;
+            const isNewBest = finalScore > this.personalBest;
+            this.updateStats();
+            this.saveStats();
+            this.displayHand();
+            this.updateDisplay();
+            this.updateEndGameButton();
+            this.refreshLeaderboard();
+            if (this.confirmResolve) this.closeConfirm(false);
+            this.showEndGameModal(finalScore + handPenalty, this.hand.length, handPenalty, finalScore, isNewBest,
+                                  row.is_host ? 'You ended the game.' : 'The host ended the game.');
+        } catch (err) {
+            console.error(err);
+        } finally {
+            this.finishingMp = false;
+        }
+    }
+
+    // Solo: anyone can end. Multiplayer: only the host, and only once.
+    updateEndGameButton() {
+        const session = this.mp.session;
+        const canEnd = !this.finished && (!session || session.isHost);
+        document.getElementById('end-game-btn').style.display = canEnd ? '' : 'none';
+        const note = document.getElementById('host-only-note');
+        note.style.display = session && !session.isHost && !this.finished ? 'block' : 'none';
+    }
+
     endGame() {
         const baseScore = this.score;
         const cardsInHand = this.hand.length;
@@ -954,7 +1072,10 @@ class FootballGame {
         this.averageScore = Math.round(((this.averageScore * (this.gamesPlayed - 1)) + this.score) / this.gamesPlayed);
     }
     
-    showEndGameModal(baseScore, cardsInHand, handPenalty, finalScore, isNewBest) {
+    showEndGameModal(baseScore, cardsInHand, handPenalty, finalScore, isNewBest, subtitle = '') {
+        const subtitleEl = document.getElementById('modal-subtitle');
+        subtitleEl.textContent = subtitle;
+        subtitleEl.style.display = subtitle ? 'block' : 'none';
         document.getElementById('modal-base-score').textContent = baseScore;
         
         if (cardsInHand > 0) {
@@ -980,6 +1101,7 @@ class FootballGame {
     closeEndGameModal() {
         document.getElementById('end-game-modal').classList.remove('active');
         if (!this.mp.session) this.resetGameState();
+        this.updateEndGameButton();
         this.showScreen('welcome-screen');
         this.updateStatsDisplay();
         this.renderWelcome();
