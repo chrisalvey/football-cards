@@ -1384,3 +1384,33 @@ body.has-tabs.undo-showing .message-container {
     display: block;
     margin: 16px auto 0;
 }
+
+/* "Did you mean …?" under the game code */
+.code-suggest {
+    margin-top: -4px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255,213,79,0.15);
+    border: 1px solid rgba(255,213,79,0.5);
+    font-size: 0.9em;
+}
+
+.suggest-btn {
+    margin: 0 2px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: #FFD54F;
+    color: #1e3c72;
+    font: inherit;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-weight: 800;
+    letter-spacing: 2px;
+    cursor: pointer;
+}
+
+.rarity-row {
+    display: flex;
+    justify-content: space-around;
+    font-size: 0.92em;
+}

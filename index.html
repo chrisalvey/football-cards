@@ -38,8 +38,9 @@
                 <form id="join-form" class="join-form" autocomplete="off">
                     <label id="join-code-label">Game code (from the host)
                         <input id="join-code" maxlength="5" placeholder="ABCDE" required
-                               autocapitalize="characters" spellcheck="false">
+                               autocapitalize="characters" autocorrect="off" spellcheck="false">
                     </label>
+                    <div id="code-suggest" class="code-suggest" style="display: none;"></div>
                     <label>Your name
                         <input id="join-name" maxlength="24" placeholder="Name" required>
                     </label>
@@ -53,38 +54,8 @@
                 <p class="mp-hint" id="join-hint">Rejoining? Enter the same game code, name and secret code to pick up where you left off.</p>
             </div>
 
-            <div id="solo-panel">
-                <div class="button-group">
-                    <button id="start-btn" class="btn btn-secondary">Play Solo</button>
-                    <button id="resume-solo-btn" class="btn btn-secondary" style="display: none;">Resume Solo Game</button>
-                </div>
-            </div>
-
             <button type="button" class="btn btn-secondary rules-open-btn">❓ How to Play</button>
 
-            <div id="personal-stats" class="setup-info" style="margin-top: 20px;">
-                <div class="stats-row">
-                    <span class="stat-label">Personal Best:</span>
-                    <span class="stat-value" id="best-score">0</span>
-                </div>
-                <div class="stats-row">
-                    <span class="stat-label">Games Played:</span>
-                    <span class="stat-value" id="total-games">0</span>
-                </div>
-                <div class="stats-row">
-                    <span class="stat-label">Average Score:</span>
-                    <span class="stat-value" id="avg-score">0</span>
-                </div>
-                
-                <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.2); font-size: 0.9em; opacity: 0.8;">
-                    <div style="text-align: center; margin-bottom: 8px; font-weight: 600;">Card Rarity Guide</div>
-                    <div style="display: flex; justify-content: space-around; text-align: center;">
-                        <div><span style="font-size: 1.2em;">💎</span><br>Uncommon</div>
-                        <div><span style="font-size: 1.2em;">⭐</span><br>Rare</div>
-                        <div><span style="font-size: 1.2em;">🏆</span><br>Legendary</div>
-                    </div>
-                </div>
-            </div>
         </div>
 
         <!-- Game Screen -->
@@ -191,6 +162,8 @@
                     <li>The host ends the game at the final whistle. After that, no one can play.</li>
                     <li><b>Cards left in your hand count against you</b>, by their points. Late in the game, a fresh refill of 7 cards can cost a lot.</li>
                 </ul>
+                <h4>Card rarity</h4>
+                <p class="rarity-row"><span>💎 Uncommon</span><span>⭐ Rare</span><span>🏆 Legendary</span></p>
                 <h4>With friends</h4>
                 <ul class="rules-list">
                     <li>📣 <b>Feed</b> shows every play. Tap someone's play to react; 🚩 means you doubt it happened.</li>

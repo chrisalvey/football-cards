@@ -1,7 +1,7 @@
 # 🏈 Football Cards
 
-Watch a football game and play matching cards when events happen. Play solo, or
-host a game so friends can join with a code and compete on a live leaderboard.
+Watch a football game and play matching cards when events happen. Host a game so
+friends can join with a code and compete on a live leaderboard.
 
 ## How multiplayer works
 
@@ -36,8 +36,9 @@ host a game so friends can join with a code and compete on a live leaderboard.
   every screen shows its final score, and no one can play or join after that.
 - Five wrong secret codes for a name lock it for 5 minutes.
 
-Solo games are saved in the browser, so a refresh offers **Resume Solo Game**.
-If multiplayer isn't configured, the game runs in solo mode only.
+- **Game codes** are 5 uppercase letters and digits (no 0, O, 1 or I). Whatever
+  case people type, it's shown and sent in uppercase. A wrong code gets
+  "Did you mean …?" with the closest game being played now; tap it to join.
 
 ## Setting up the database (Supabase)
 

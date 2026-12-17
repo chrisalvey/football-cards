@@ -48,7 +48,6 @@ class FootballGame {
     }
     
     async init() {
-        this.updateStatsDisplay();
         this.setupEventListeners();
         this.renderWelcome();
         await this.resumeMultiplayer();
@@ -310,10 +309,65 @@ class FootballGame {
             }
             if (!this.finished) this.showScreen('game-screen');
         } catch (err) {
-            this.showMessage(err.message, 'info');
+            if (/No game with code/.test(err.message)) {
+                await this.suggestGameCode(code);
+            } else {
+                this.showMessage(err.message, 'info');
+            }
         } finally {
             btn.disabled = false;
         }
+    }
+
+    // Wrong game code: offer the closest game being played right now.
+    async suggestGameCode(typed) {
+        const box = document.getElementById('code-suggest');
+        const shown = String(typed).toUpperCase() || '(blank)';
+        let best = null;
+        try {
+            const codes = await this.mp.activeGameCodes();
+            let bestDist = Infinity;
+            for (const c of codes) {           // newest first, so ties go to the newest game
+                const d = FootballGame.editDistance(shown, c);
+                if (d < bestDist) { best = c; bestDist = d; }
+            }
+        } catch (err) {
+            console.error(err);
+        }
+        box.innerHTML = '';
+        const msg = document.createElement('span');
+        box.appendChild(msg);
+        if (best) {
+            msg.textContent = `No game ${shown}. Did you mean `;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'suggest-btn';
+            btn.textContent = best;
+            btn.onclick = () => {
+                document.getElementById('join-code').value = best;
+                box.style.display = 'none';
+                document.getElementById('join-form').requestSubmit();
+            };
+            box.appendChild(btn);
+            box.appendChild(document.createTextNode('?'));
+        } else {
+            msg.textContent = `No game ${shown}, and no games are being played right now. Check the code with the host.`;
+        }
+        box.style.display = 'block';
+    }
+
+    static editDistance(a, b) {
+        const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+        for (let i = 1; i <= a.length; i++) {
+            let prev = row[0];
+            row[0] = i;
+            for (let j = 1; j <= b.length; j++) {
+                const tmp = row[j];
+                row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+                prev = tmp;
+            }
+        }
+        return row[b.length];
     }
 
     async hostGame() {
@@ -758,18 +812,12 @@ class FootballGame {
     renderWelcome() {
         const inGame = Boolean(this.mp.session);
         document.getElementById('mp-session-panel').style.display = inGame ? 'block' : 'none';
-        document.getElementById('solo-panel').style.display = inGame ? 'none' : 'block';
         document.getElementById('mp-join-panel').style.display = !inGame && this.mp.enabled ? 'block' : 'none';
 
         if (inGame) {
             document.getElementById('mp-session-code').textContent = this.mp.session.gameCode;
             document.getElementById('mp-session-name').textContent = this.mp.session.playerName;
             document.getElementById('mp-continue-btn').style.display = this.finished ? 'none' : 'block';
-        } else {
-            const saved = this.readLocal(FootballGame.SOLO_SAVE_KEY);
-            document.getElementById('resume-solo-btn').style.display =
-                saved && !saved.finished ? 'block' : 'none';
-            document.getElementById('start-btn').textContent = saved ? 'New Solo Game' : 'Play Solo';
         }
     }
     
@@ -886,8 +934,13 @@ class FootballGame {
     }
     
     setupEventListeners() {
-        document.getElementById('start-btn').onclick = () => this.startGame();
-        document.getElementById('resume-solo-btn').onclick = () => this.resumeSoloGame();
+        // Game codes are uppercase letters and digits: show and send them that way, whatever is typed.
+        const codeInput = document.getElementById('join-code');
+        codeInput.addEventListener('input', () => {
+            const clean = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (clean !== codeInput.value) codeInput.value = clean;
+            document.getElementById('code-suggest').style.display = 'none';
+        });
         document.getElementById('join-form').onsubmit = (e) => this.handleJoin(e);
         document.querySelectorAll('.mode-btn').forEach(btn => {
             btn.onclick = () => this.setJoinMode(btn.dataset.mode);
@@ -945,26 +998,6 @@ class FootballGame {
         });
     }
     
-    startGame() {
-        this.resetGameState();
-        this.updateEndGameButton();
-        this.dealHand();
-        this.persist();
-        this.updateComboDisplay();
-        this.showScreen('game-screen');
-        this.showMessage('Game started! Good luck!', 'success');
-    }
-
-    resumeSoloGame() {
-        this.resetGameState();
-        if (!this.restoreState(this.readLocal(FootballGame.SOLO_SAVE_KEY))) {
-            this.startGame();
-            return;
-        }
-        this.continueGame();
-        this.showMessage(`Game resumed — score ${this.score}`, 'success');
-    }
-
     continueGame() {
         this.displayHand();
         this.updateDisplay();
@@ -1568,14 +1601,7 @@ class FootballGame {
         if (!this.mp.session) this.resetGameState();
         this.updateEndGameButton();
         this.showScreen('welcome-screen');
-        this.updateStatsDisplay();
         this.renderWelcome();
-    }
-    
-    updateStatsDisplay() {
-        document.getElementById('best-score').textContent = this.personalBest;
-        document.getElementById('total-games').textContent = this.gamesPlayed;
-        document.getElementById('avg-score').textContent = this.averageScore;
     }
     
     showScreen(screenId) {

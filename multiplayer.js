@@ -54,7 +54,8 @@ class Multiplayer {
         const rows = await this.rpc('join_game', { p_code: code, p_name: name, p_pin: pin });
         const row = rows[0];
         if (!row || !row.player_id) {
-            throw new Error(`"${name}" is already in game ${String(code).toUpperCase()} and that secret code doesn't match.`);
+            throw new Error(`Someone named "${name}" is already in game ${String(code).toUpperCase()}. ` +
+                "If that's you, enter the secret code you picked when you first joined. If not, use a different name.");
         }
         this.setSession(row);
         return row;
@@ -128,6 +129,18 @@ class Multiplayer {
             .limit(limit);
         if (error) throw new Error(error.message);
         return data.reverse();
+    }
+
+    // Codes of games still being played, newest first (for "Did you mean …?").
+    async activeGameCodes() {
+        const { data, error } = await this.client
+            .from('games')
+            .select('code')
+            .eq('status', 'active')
+            .order('created_at', { ascending: false })
+            .limit(50);
+        if (error) throw new Error(error.message);
+        return data.map(r => r.code);
     }
 
     async fetchLeaderboard() {
