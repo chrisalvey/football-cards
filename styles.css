@@ -1196,3 +1196,191 @@ body.has-tabs .message-container {
     font-size: 0.92em;
     box-shadow: 0 4px 14px rgba(0,0,0,0.35);
 }
+
+/* ---------- Join / Host switch ---------- */
+.mode-switch {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: 14px;
+    border-radius: 12px;
+    background: rgba(0,0,0,0.25);
+}
+
+.mode-btn {
+    flex: 1;
+    padding: 10px 6px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    opacity: 0.7;
+    cursor: pointer;
+}
+
+.mode-btn.active {
+    background: #4CAF50;
+    opacity: 1;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+
+.field-hint {
+    font-weight: 400;
+    opacity: 0.7;
+    font-size: 0.95em;
+}
+
+#solo-panel {
+    margin-top: 16px;
+}
+
+.rules-open-btn.btn {
+    display: block;
+    margin: 12px auto 0;
+}
+
+/* ---------- Tap to lift, tap again to play ---------- */
+.card.lifted {
+    transform: translateY(-3px);
+    border-color: #FFD54F;
+    box-shadow: 0 0 0 2px #FFD54F, 0 8px 18px rgba(0,0,0,0.4);
+    background: rgba(255,255,255,0.2);
+}
+
+.card.lifted:active {
+    transform: translateY(-3px) scale(0.98);
+}
+
+.hand-cards.short-text .card.lifted .card-description {
+    white-space: normal;
+    opacity: 1;
+}
+
+.card-play-hint {
+    margin-top: 8px;
+    padding: 7px;
+    border-radius: 8px;
+    background: #FFD54F;
+    color: #1e3c72;
+    font-weight: 800;
+    text-align: center;
+}
+
+/* ---------- UNDO bar after each play ---------- */
+.undo-bar {
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 150%);
+    width: min(92vw, 460px);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 8px 10px 14px;
+    border-radius: 12px;
+    background: #263238;
+    color: #fff;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+    z-index: 800;
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.undo-bar.active {
+    transform: translate(-50%, 0);
+    opacity: 1;
+    pointer-events: auto;
+}
+
+body.has-tabs .undo-bar {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+#undo-bar-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.92em;
+}
+
+#undo-bar-btn {
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #FFD54F;
+    font: inherit;
+    font-weight: 800;
+    letter-spacing: 1px;
+    cursor: pointer;
+}
+
+#undo-bar-btn:active {
+    background: rgba(255,213,79,0.15);
+}
+
+/* Pop-ups move up out of the bar's way */
+body.undo-showing .message-container {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+}
+
+body.has-tabs.undo-showing .message-container {
+    bottom: calc(140px + env(safe-area-inset-bottom));
+}
+
+/* ---------- How to Play ---------- */
+.help-btn {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    border: 1px solid rgba(255,255,255,0.35);
+    border-radius: 50%;
+    background: rgba(255,255,255,0.12);
+    color: inherit;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+#rules-modal {
+    display: none;
+}
+
+#rules-modal.active {
+    display: flex;
+}
+
+.rules-content {
+    text-align: left;
+    padding: 22px 20px;
+    max-height: 85vh;
+}
+
+.rules-content .modal-title {
+    font-size: 1.5em;
+    text-align: center;
+    margin-bottom: 12px;
+}
+
+.rules-content h4 {
+    margin: 14px 0 6px;
+    color: #FFD54F;
+}
+
+.rules-list {
+    padding-left: 20px;
+    font-size: 0.92em;
+    line-height: 1.45;
+}
+
+.rules-list li {
+    margin-bottom: 6px;
+}
+
+.rules-content .btn {
+    display: block;
+    margin: 16px auto 0;
+}

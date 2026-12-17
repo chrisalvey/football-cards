@@ -39,7 +39,8 @@ class Multiplayer {
 
     async rpc(fn, args) {
         const { data, error } = await this.client.rpc(fn, args);
-        if (error) throw new Error(error.message);
+        // The server says "PIN"; players see it as their secret code.
+        if (error) throw new Error(error.message.replace(/\bPINs?\b/g, m => m === 'PINs' ? 'secret codes' : 'Secret code'));
         return data;
     }
 
@@ -48,12 +49,12 @@ class Multiplayer {
         return rows[0].code;
     }
 
-    // Joins a game, or re-joins it when the name is already taken and the PIN matches.
+    // Joins a game, or re-joins it when the name is already taken and the secret code (PIN) matches.
     async join(code, name, pin) {
         const rows = await this.rpc('join_game', { p_code: code, p_name: name, p_pin: pin });
         const row = rows[0];
         if (!row || !row.player_id) {
-            throw new Error(`"${name}" is already in game ${String(code).toUpperCase()} and that PIN doesn't match.`);
+            throw new Error(`"${name}" is already in game ${String(code).toUpperCase()} and that secret code doesn't match.`);
         }
         this.setSession(row);
         return row;
@@ -84,7 +85,7 @@ class Multiplayer {
             p_state: state,
             p_events: events.length ? events : null
         });
-        if (!ok) throw new Error('This browser is no longer signed in to the game. Re-join with your name and PIN.');
+        if (!ok) throw new Error('This browser is no longer signed in to the game. Re-join with your name and secret code.');
     }
 
     // Host only: ends the game for everyone and works out final scores.

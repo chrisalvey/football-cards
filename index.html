@@ -28,35 +28,40 @@
                 <div class="leaderboard" id="welcome-leaderboard"></div>
             </div>
 
-            <div id="solo-panel">
-                <div class="button-group">
-                    <button id="start-btn" class="btn btn-primary">Play Solo</button>
-                    <button id="resume-solo-btn" class="btn btn-secondary" style="display: none;">Resume Solo Game</button>
-                </div>
-            </div>
-
             <!-- Join or host (hidden when multiplayer isn't configured) -->
             <div id="mp-join-panel" class="setup-info mp-panel" style="display: none;">
                 <h3>Play With Friends</h3>
+                <div class="mode-switch" role="tablist" aria-label="Join or host">
+                    <button type="button" class="mode-btn active" data-mode="join" role="tab" aria-selected="true">Join a Game</button>
+                    <button type="button" class="mode-btn" data-mode="host" role="tab" aria-selected="false">Host a Game</button>
+                </div>
                 <form id="join-form" class="join-form" autocomplete="off">
-                    <label>Game code
+                    <label id="join-code-label">Game code (from the host)
                         <input id="join-code" maxlength="5" placeholder="ABCDE" required
                                autocapitalize="characters" spellcheck="false">
                     </label>
                     <label>Your name
                         <input id="join-name" maxlength="24" placeholder="Name" required>
                     </label>
-                    <label>PIN (4–8 digits)
+                    <label>Your secret code (4–8 digits)
                         <input id="join-pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}"
                                minlength="4" maxlength="8" placeholder="••••" required>
+                        <small class="field-hint">Make one up. You'll need it to rejoin later or from another phone.</small>
                     </label>
-                    <button type="submit" id="join-btn" class="btn btn-primary">Join / Re-join</button>
+                    <button type="submit" id="join-btn" class="btn btn-primary">Join Game</button>
                 </form>
-                <p class="mp-hint">Lost your progress? Enter the same code, name and PIN to pick up where you left off.</p>
-                <div class="mp-divider">or</div>
-                <button id="host-btn" class="btn btn-secondary">Host New Game</button>
+                <p class="mp-hint" id="join-hint">Rejoining? Enter the same game code, name and secret code to pick up where you left off.</p>
             </div>
-            
+
+            <div id="solo-panel">
+                <div class="button-group">
+                    <button id="start-btn" class="btn btn-secondary">Play Solo</button>
+                    <button id="resume-solo-btn" class="btn btn-secondary" style="display: none;">Resume Solo Game</button>
+                </div>
+            </div>
+
+            <button type="button" class="btn btn-secondary rules-open-btn">❓ How to Play</button>
+
             <div id="personal-stats" class="setup-info" style="margin-top: 20px;">
                 <div class="stats-row">
                     <span class="stat-label">Personal Best:</span>
@@ -88,7 +93,7 @@
             <header class="game-bar" id="game-bar">
                 <div class="bar-row">
                     <div class="bar-score" aria-label="Your score">
-                        <span id="current-score">0</span><small>pts</small>
+                        <span id="current-score">0</span><small id="score-unit">pts</small>
                     </div>
                     <button type="button" id="standings-line" class="standings-line" style="display: none;"
                             aria-label="Your standing. Tap for the leaderboard."></button>
@@ -96,6 +101,7 @@
                         <span class="game-code" id="game-code-value"></span>
                         <button type="button" class="share-invite-btn share-icon-btn" aria-label="Share invite">📨</button>
                     </div>
+                    <button type="button" class="rules-open-btn help-btn" aria-label="How to play">?</button>
                 </div>
                 <div class="bar-meta">
                     <span><span id="cards-played">0</span> played</span>
@@ -153,6 +159,45 @@
                 <button type="button" class="tab" data-tab="board">🏆<span>Board</span></button>
                 <button type="button" class="tab" data-tab="feed">📣<span>Feed</span><b id="feed-badge" class="badge" style="display: none;"></b></button>
             </nav>
+        </div>
+
+        <!-- After each play: what it scored, with UNDO under your thumb -->
+        <div id="undo-bar" class="undo-bar" role="status" aria-live="polite">
+            <span id="undo-bar-text"></span>
+            <button type="button" id="undo-bar-btn">UNDO</button>
+        </div>
+
+        <!-- How to Play -->
+        <div id="rules-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+            <div class="modal-content rules-content">
+                <div class="modal-title" id="rules-title">How to Play</div>
+                <ol class="rules-list">
+                    <li><b>Watch the real game.</b> When something on one of your cards happens, tap the card to lift it, then tap it again to play it. Its points go on your score.</li>
+                    <li><b>Everyone can play the same moment.</b> If there's a touchdown, everyone holding a Touchdown card can play it, whichever team scored.</li>
+                    <li><b>One play can match several cards.</b> An interception returned for a score can be Interception and Pick Six.</li>
+                    <li><b>Your hand:</b> you start with 7 cards. When you're down to 2, it refills to 7 on its own.</li>
+                    <li><b>Wrong card?</b> Tap <b>UNDO</b> in the pop-up right after you play. Everyone sees undos in the feed.</li>
+                </ol>
+                <h4>Bonuses</h4>
+                <ul class="rules-list">
+                    <li><b>Double Next:</b> your next scoring card counts double.</li>
+                    <li><b>Draw Cards:</b> take 2 more cards. <b>Combo Boost:</b> +3 now, more during a defensive chain.</li>
+                    <li><b>Defensive chain 🔗:</b> defensive cards in a row (Sack, Interception, Fumble Recovery, Blocked Kick, Pick Six, Red Zone Stop) multiply: 1.5× for the 2nd, up to 3×. Every 3rd in a row adds a bonus. Any other card breaks the chain.</li>
+                    <li><b>Every 10th card</b> you play adds +5.</li>
+                    <li><b>Discard:</b> swap a card you can't use back into your deck. It may come back later.</li>
+                </ul>
+                <h4>The end</h4>
+                <ul class="rules-list">
+                    <li>The host ends the game at the final whistle. After that, no one can play.</li>
+                    <li><b>Cards left in your hand count against you</b>, by their points. Late in the game, a fresh refill of 7 cards can cost a lot.</li>
+                </ul>
+                <h4>With friends</h4>
+                <ul class="rules-list">
+                    <li>📣 <b>Feed</b> shows every play. Tap someone's play to react; 🚩 means you doubt it happened.</li>
+                    <li>🏆 <b>Board</b> has the live scores. 📨 shares the invite link.</li>
+                </ul>
+                <button type="button" id="rules-close-btn" class="btn btn-primary">Got It</button>
+            </div>
         </div>
 
         <!-- Message Container -->

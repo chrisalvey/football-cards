@@ -5,13 +5,21 @@ host a game so friends can join with a code and compete on a live leaderboard.
 
 ## How multiplayer works
 
-- **Host:** enter your name and a 4–8 digit PIN, tap **Host New Game**, then tap
-  **Share Invite** to send friends a link (or just tell them the 5-character code).
-  The link opens the game with the code already filled in.
-- **Join:** enter the code, your name and a PIN.
+- **Host:** on the start screen pick **Host a Game**, enter your name and a 4–8
+  digit secret code (the app's word for your PIN), tap **Create Game**, then tap 📨
+  to send friends a link (or just tell them the 5-character game code). The link
+  opens the game with the code already filled in.
+- **Join:** pick **Join a Game** and enter the game code, your name and a secret
+  code you make up.
 - **Re-join:** if you clear your browser, switch phones or lose your progress,
-  enter the same code, name and PIN. Your score, hand and deck come back exactly as
-  they were. On the same device, refreshing the page reconnects automatically.
+  enter the same game code, name and secret code. Your score, hand and deck come
+  back exactly as they were. On the same device, refreshing the page reconnects
+  automatically, and when a sleeping phone wakes up it catches up on the feed,
+  the leaderboard and any save that didn't go through.
+- **Playing a card:** tap a card to lift it, then tap it again to play it. After
+  each play a bar at the bottom shows what it scored, with **UNDO**.
+- **How to Play:** the ❓ button on the start screen and the **?** in the scoreboard
+  bar open the rules.
 - Every play is saved to the database. The leaderboard updates live for everyone.
 - **Play-by-Play:** a live feed under the leaderboard shows every card each player
   plays, undoes or discards, bonuses, who takes the lead, and the end-of-game hand
@@ -26,7 +34,7 @@ host a game so friends can join with a code and compete on a live leaderboard.
 - **Ending:** only the host sees **End Game**. After an "are you sure?" check it
   ends the game for everyone: cards left in each hand count against that player,
   every screen shows its final score, and no one can play or join after that.
-- Five wrong PINs for a name lock it for 5 minutes.
+- Five wrong secret codes for a name lock it for 5 minutes.
 
 Solo games are saved in the browser, so a refresh offers **Resume Solo Game**.
 If multiplayer isn't configured, the game runs in solo mode only.

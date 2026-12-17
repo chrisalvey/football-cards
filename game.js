@@ -10,6 +10,10 @@ class FootballGame {
         this.reactingTo = null;     // feed event whose emoji picker is open
         this.unread = 0;            // feed events from others not seen yet
         this.activeTab = 'cards';
+        this.joinMode = 'join';     // start screen: 'join' or 'host'
+        this.liftedId = null;       // card tapped once, waiting for a second tap to play
+        this.syncFailed = false;    // last save didn't reach the server
+        this.capturePlayMsg = false;
         this.cardTextMode = localStorage.getItem('football_card_text') || 'short';
         this.resetGameState();
         this.loadStats();
@@ -147,6 +151,7 @@ class FootballGame {
                     throw err;
                 }
             } while (this.syncPending);
+            this.syncFailed = false;
             this.setSyncStatus('✓ saved');
             this.refreshLeaderboard();
         } catch (err) {
@@ -157,7 +162,8 @@ class FootballGame {
                 this.finishMultiplayerGame();
                 return;
             }
-            this.setSyncStatus('⚠ not saved — will retry on next play', true);
+            this.syncFailed = true;
+            this.setSyncStatus('⚠ not saved — will retry', true);
         } finally {
             this.syncInFlight = false;
         }
@@ -216,15 +222,72 @@ class FootballGame {
         document.getElementById('game-code-value').textContent = row.game_code;
         document.getElementById('game-leaderboard-section').style.display = 'block';
         this.refreshLeaderboard();
-        this.mp.subscribe(() => this.refreshLeaderboard(), () => this.finishMultiplayerGame(),
-                          ev => this.onFeedEvent(ev), r => this.onReaction(r));
+        this.subscribeLive();
         this.loadFeed();
         this.updateEndGameButton();
         this.renderWelcome();
     }
 
+    // Start screen: "Join a Game" asks for the code; "Host a Game" makes one.
+    setJoinMode(mode) {
+        this.joinMode = mode;
+        const host = mode === 'host';
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            const on = btn.dataset.mode === mode;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-selected', String(on));
+        });
+        const codeInput = document.getElementById('join-code');
+        codeInput.required = !host;
+        document.getElementById('join-code-label').style.display = host ? 'none' : '';
+        document.getElementById('join-btn').textContent = host ? 'Create Game' : 'Join Game';
+        document.getElementById('join-hint').textContent = host
+            ? "You'll get a game code and an invite link to send. As host, you end the game at the final whistle."
+            : 'Rejoining? Enter the same game code, name and secret code to pick up where you left off.';
+    }
+
+    // The screen came back on (or the network did): live updates may have been missed.
+    async catchUp() {
+        if (!this.mp.session || this.catchingUp) return;
+        const now = Date.now();
+        if (this.lastCatchUp && now - this.lastCatchUp < 3000) return;
+        this.lastCatchUp = now;
+        this.catchingUp = true;
+        try {
+            if (!this.finished) {
+                await this.finishMultiplayerGame();   // does nothing unless the host ended it meanwhile
+            }
+            if (!this.mp.session) return;
+            // The live connection may have died while asleep: start a fresh one.
+            this.subscribeLive();
+            if (this.syncFailed || this.pendingEvents.length) this.syncToServer();
+            this.refreshLeaderboard();
+            const seen = new Set(this.feedIds);
+            await this.loadFeed();
+            const missed = this.feedEvents.filter(ev =>
+                !seen.has(ev.id) && ev.player_id !== this.mp.session.playerId).length;
+            if (missed && this.activeTab !== 'feed' && seen.size) {
+                this.unread += missed;
+                this.updateFeedBadge();
+            }
+        } catch (err) {
+            console.error(err);
+        } finally {
+            this.catchingUp = false;
+        }
+    }
+
+    subscribeLive() {
+        this.mp.subscribe(() => this.refreshLeaderboard(), () => this.finishMultiplayerGame(),
+                          ev => this.onFeedEvent(ev), r => this.onReaction(r));
+    }
+
     async handleJoin(event) {
         event.preventDefault();
+        if (this.joinMode === 'host') {
+            await this.hostGame();
+            return;
+        }
         const code = document.getElementById('join-code').value.trim();
         const name = document.getElementById('join-name').value.trim();
         const pin = document.getElementById('join-pin').value.trim();
@@ -257,16 +320,20 @@ class FootballGame {
         const nameEl = document.getElementById('join-name');
         const pinEl = document.getElementById('join-pin');
         if (!nameEl.reportValidity() || !pinEl.reportValidity()) {
-            this.showMessage('Enter your name and a PIN first, then tap Host.', 'info');
+            this.showMessage('Enter your name and a secret code first.', 'info');
             return;
         }
+        const btn = document.getElementById('join-btn');
+        btn.disabled = true;
         try {
             const code = await this.mp.createGame();
             document.getElementById('join-code').value = code;
             await this.joinGame(code, nameEl.value.trim(), pinEl.value.trim());
-            this.showMessage(`Game ${code} created — tap Share Invite to send it to friends!`, 'special');
+            this.showMessage(`Game ${code} created — tap 📨 to send the invite to friends!`, 'special');
         } catch (err) {
             this.showMessage(err.message, 'info');
+        } finally {
+            btn.disabled = false;
         }
     }
 
@@ -301,7 +368,7 @@ class FootballGame {
         }
     }
 
-    // Opening an invite link fills in the game code, so friends only add a name and PIN.
+    // Opening an invite link fills in the game code, so friends only add a name and secret code.
     applyInviteLink() {
         const params = new URLSearchParams(window.location.search);
         const code = (params.get('code') || '').trim().toUpperCase();
@@ -317,11 +384,12 @@ class FootballGame {
             }
             return;
         }
+        this.setJoinMode('join');
         document.getElementById('join-code').value = code;
         const panel = document.getElementById('mp-join-panel');
         panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
         document.getElementById('join-name').focus({ preventScroll: true });
-        this.showMessage(`Invited to game ${code} — enter your name and a PIN to join.`, 'special');
+        this.showMessage(`Invited to game ${code} — enter your name and make up a secret code to join.`, 'special');
     }
 
     // ---------- Play-by-play feed ----------
@@ -457,6 +525,10 @@ class FootballGame {
         } catch (err) {
             this.showMessage(err.message, 'info');
         }
+    }
+
+    ptsLabel(n) {
+        return `${n} ${Math.abs(n) === 1 ? 'pt' : 'pts'}`;
     }
 
     formatPoints(n) {
@@ -596,7 +668,7 @@ class FootballGame {
         this.showTab('cards');
         this.updateEndGameButton();
         this.renderWelcome();
-        this.showMessage(`Left game ${code}. Re-join any time with your name and PIN.`, 'info');
+        this.showMessage(`Left game ${code}. Re-join any time with your name and secret code.`, 'info');
     }
 
     async refreshLeaderboard() {
@@ -817,7 +889,33 @@ class FootballGame {
         document.getElementById('start-btn').onclick = () => this.startGame();
         document.getElementById('resume-solo-btn').onclick = () => this.resumeSoloGame();
         document.getElementById('join-form').onsubmit = (e) => this.handleJoin(e);
-        document.getElementById('host-btn').onclick = () => this.hostGame();
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.onclick = () => this.setJoinMode(btn.dataset.mode);
+        });
+        document.querySelectorAll('.rules-open-btn').forEach(btn => {
+            btn.onclick = () => document.getElementById('rules-modal').classList.add('active');
+        });
+        document.getElementById('rules-close-btn').onclick = () =>
+            document.getElementById('rules-modal').classList.remove('active');
+        document.getElementById('rules-modal').onclick = (e) => {
+            if (e.target.id === 'rules-modal') e.target.classList.remove('active');
+        };
+        document.getElementById('undo-bar-btn').onclick = () => {
+            this.hideUndoBar();
+            this.undoLastPlay();
+        };
+        // A tap anywhere but a card puts a lifted card back down.
+        document.addEventListener('click', (e) => {
+            if (this.liftedId && !e.target.closest('.card')) {
+                this.liftedId = null;
+                this.displayHand();
+            }
+        });
+        // Phones sleep between plays: catch up on what happened when the screen comes back.
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') this.catchUp();
+        });
+        window.addEventListener('online', () => this.catchUp());
         document.getElementById('mp-continue-btn').onclick = () => this.continueGame();
         document.getElementById('mp-leave-btn').onclick = () => this.leaveMultiplayer();
         document.getElementById('standings-line').onclick = () => this.showTab('board');
@@ -838,6 +936,7 @@ class FootballGame {
         };
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && this.confirmResolve) this.closeConfirm(false);
+            if (e.key === 'Escape') document.getElementById('rules-modal').classList.remove('active');
         });
         document.getElementById('undo-btn').onclick = () => this.undoLastPlay();
         document.getElementById('modal-continue-btn').onclick = () => this.closeEndGameModal();
@@ -893,8 +992,15 @@ class FootballGame {
         this.discardPile.push(card);
         
         this.lastPlayDetail = '';
-        this.processCard(card);
+        this.capturePlayMsg = true;
+        this.playMsg = null;
+        try {
+            this.processCard(card);
+        } finally {
+            this.capturePlayMsg = false;
+        }
         this.queueEvent('play', card.name, this.score - scoreBefore, this.lastPlayDetail);
+        this.showUndoBar(this.playMsg || `${card.name} ${this.formatPoints(this.score - scoreBefore)}`.trim());
         this.autoDrawCards();
         // Remember what this play drew, so Undo can put those cards back.
         this.playHistory[this.playHistory.length - 1].drawn =
@@ -1040,7 +1146,7 @@ class FootballGame {
         let cardHtml = '<h3>Choose a Card to Discard</h3><div class="discard-cards-grid">';
         otherCards.forEach(card => {
             const actualIndex = this.hand.findIndex(c => c.id === card.id);
-            const pointsDisplay = card.points === 0 ? 'Special' : `${card.points} pts`;
+            const pointsDisplay = card.points === 0 ? 'Special' : this.ptsLabel(card.points);
             const rarityIcon = this.getRarityIcon(card.rarity);
             
             cardHtml += `
@@ -1160,6 +1266,8 @@ class FootballGame {
         this.displayHand();
         this.updateDisplay();
         this.updateComboDisplay();
+        this.hideUndoBar();
+        this.liftedId = null;
         this.showMessage('Move undone', 'info');
         this.persist();
     }
@@ -1241,9 +1349,21 @@ class FootballGame {
             cardDiv.classList.add('discard-card-style');
         }
         
-        cardDiv.onclick = () => this.playCard(originalIndex);
+        // First tap lifts the card; a second tap plays it. Stops stray taps from playing.
+        const lifted = card.id === this.liftedId;
+        if (lifted) cardDiv.classList.add('lifted');
+        cardDiv.onclick = () => {
+            if (this.finished) return;
+            if (this.liftedId === card.id) {
+                this.liftedId = null;
+                this.playCard(originalIndex);
+            } else {
+                this.liftedId = card.id;
+                this.displayHand();
+            }
+        };
         
-        const pointsDisplay = card.points === 0 ? 'Special' : `${card.points} pts`;
+        const pointsDisplay = card.points === 0 ? 'Special' : this.ptsLabel(card.points);
         const rarityIcon = this.getRarityIcon(card.rarity);
         
         cardDiv.innerHTML = `
@@ -1252,6 +1372,7 @@ class FootballGame {
                 <span class="card-points">${pointsDisplay}</span>
             </div>
             <div class="card-description">${card.description}</div>
+            ${lifted ? `<div class="card-play-hint">Tap again to ${card.name === 'Discard' ? 'pick a card to discard' : 'play'} ▶</div>` : ''}
         `;
         
         return cardDiv;
@@ -1268,6 +1389,7 @@ class FootballGame {
     
     updateDisplay() {
         document.getElementById('current-score').textContent = this.score;
+        document.getElementById('score-unit').textContent = Math.abs(this.score) === 1 ? 'pt' : 'pts';
         document.getElementById('cards-played').textContent = this.cardsPlayed;
         document.getElementById('cards-remaining').textContent = this.cards.length;
         document.getElementById('next-milestone').textContent = `${this.cardsPlayed % 10}/10`;
@@ -1415,13 +1537,14 @@ class FootballGame {
     }
     
     showEndGameModal(baseScore, cardsInHand, handPenalty, finalScore, isNewBest, subtitle = '') {
+        this.hideUndoBar();
         const subtitleEl = document.getElementById('modal-subtitle');
         subtitleEl.textContent = subtitle;
         subtitleEl.style.display = subtitle ? 'block' : 'none';
         document.getElementById('modal-base-score').textContent = baseScore;
         
         if (cardsInHand > 0) {
-            const cardsList = this.hand.map(card => `${card.name} (${card.points}pts)`).join(', ');
+            const cardsList = this.hand.map(card => `${card.name} (${this.ptsLabel(card.points)})`).join(', ');
             document.getElementById('modal-hand-penalty').textContent = 
                 `${cardsInHand} cards: ${cardsList} = -${handPenalty}`;
         } else {
@@ -1456,13 +1579,36 @@ class FootballGame {
     }
     
     showScreen(screenId) {
+        this.hideUndoBar();
+        this.liftedId = null;
         document.querySelectorAll('.screen').forEach(screen => {
             screen.classList.remove('active');
         });
         document.getElementById(screenId).classList.add('active');
     }
     
+    // A snackbar after each play: what it scored, and UNDO under your thumb.
+    showUndoBar(text) {
+        const bar = document.getElementById('undo-bar');
+        document.getElementById('undo-bar-text').textContent = text;
+        bar.classList.add('active');
+        document.body.classList.add('undo-showing');
+        clearTimeout(this.undoBarTimer);
+        this.undoBarTimer = setTimeout(() => this.hideUndoBar(), 6000);
+    }
+
+    hideUndoBar() {
+        clearTimeout(this.undoBarTimer);
+        document.getElementById('undo-bar').classList.remove('active');
+        document.body.classList.remove('undo-showing');
+    }
+
     showMessage(text, type = 'info') {
+        // The play's own message goes in the UNDO bar instead of a separate pop-up.
+        if (this.capturePlayMsg && this.playMsg === null) {
+            this.playMsg = text;
+            return;
+        }
         const container = document.getElementById('message-container');
         while (container.children.length >= 4) container.firstElementChild.remove();
         const message = document.createElement('div');
