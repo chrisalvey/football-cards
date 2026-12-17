@@ -6,6 +6,11 @@ class FootballGame {
         this.pendingEvents = [];   // feed events waiting to go out with the next save
         this.feedEvents = [];      // play-by-play shown on screen
         this.feedIds = new Set();
+        this.reactions = new Map(); // feed event id -> [{ player_id, player_name, emoji }]
+        this.reactingTo = null;     // feed event whose emoji picker is open
+        this.unread = 0;            // feed events from others not seen yet
+        this.activeTab = 'cards';
+        this.cardTextMode = localStorage.getItem('football_card_text') || 'short';
         this.resetGameState();
         this.loadStats();
         this.init();
@@ -204,12 +209,15 @@ class FootballGame {
         this.updateDisplay();
         this.updateComboDisplay();
 
-        document.getElementById('game-code-badge').style.display = 'block';
+        document.getElementById('game-code-badge').style.display = '';
+        document.getElementById('tab-bar').style.display = '';
+        document.body.classList.add('has-tabs');
+        this.showTab('cards');
         document.getElementById('game-code-value').textContent = row.game_code;
         document.getElementById('game-leaderboard-section').style.display = 'block';
         this.refreshLeaderboard();
         this.mp.subscribe(() => this.refreshLeaderboard(), () => this.finishMultiplayerGame(),
-                          ev => this.onFeedEvent(ev));
+                          ev => this.onFeedEvent(ev), r => this.onReaction(r));
         this.loadFeed();
         this.updateEndGameButton();
         this.renderWelcome();
@@ -329,11 +337,14 @@ class FootballGame {
     async loadFeed() {
         document.getElementById('feed-section').style.display = 'block';
         try {
-            const events = await this.mp.fetchEvents();
+            const [events, reactions] = await Promise.all([this.mp.fetchEvents(), this.mp.fetchReactions()]);
             this.feedEvents = [];
             this.feedIds = new Set();
+            this.reactions = new Map();
             events.forEach(ev => this.addFeedEvent(ev));
+            reactions.forEach(r => this.addReaction(r));
             this.renderFeed();
+            this.updateTicker(false);
         } catch (err) {
             console.error(err);
         }
@@ -352,8 +363,100 @@ class FootballGame {
         if (!this.addFeedEvent(ev)) return;
         this.renderFeed();
         const mine = this.mp.session && ev.player_id === this.mp.session.playerId;
+        if (!mine && this.activeTab !== 'feed') {
+            this.unread++;
+            this.updateFeedBadge();
+        }
+        this.updateTicker(true);
         const toast = this.feedToast(ev, mine);
-        if (toast) this.showMessage(toast.text, toast.type);
+        if (toast) {
+            this.showMessage(toast.text, toast.type);
+            if (toast.type === 'special' && navigator.vibrate) navigator.vibrate(40);
+        }
+    }
+
+    // ---------- Tabs, ticker and reactions ----------
+
+    showTab(name) {
+        this.activeTab = name;
+        document.querySelectorAll('#game-screen .tab-panel').forEach(p => {
+            p.classList.toggle('active', p.dataset.panel === name);
+        });
+        document.querySelectorAll('#tab-bar .tab').forEach(t => {
+            t.classList.toggle('active', t.dataset.tab === name);
+        });
+        if (name === 'feed') {
+            this.unread = 0;
+            this.updateFeedBadge();
+        }
+        window.scrollTo({ top: 0 });
+    }
+
+    updateFeedBadge() {
+        const badge = document.getElementById('feed-badge');
+        badge.textContent = this.unread > 9 ? '9+' : String(this.unread);
+        badge.style.display = this.unread > 0 ? '' : 'none';
+    }
+
+    // One line in the scoreboard bar showing the latest play by anyone.
+    updateTicker(flash) {
+        const ticker = document.getElementById('ticker');
+        const last = this.feedEvents[this.feedEvents.length - 1];
+        if (!last || !this.mp.session) {
+            ticker.style.display = 'none';
+            return;
+        }
+        ticker.textContent = '📣 ' + this.describeEvent(last, last.player_id === this.mp.session.playerId);
+        ticker.style.display = '';
+        if (flash) {
+            ticker.classList.remove('flash');
+            void ticker.offsetWidth;   // restart the animation
+            ticker.classList.add('flash');
+        }
+    }
+
+    addReaction(r) {
+        const list = this.reactions.get(r.event_id) || [];
+        if (list.some(x => x.player_id === r.player_id && x.emoji === r.emoji)) return false;
+        list.push(r);
+        this.reactions.set(r.event_id, list);
+        return true;
+    }
+
+    static REACTIONS = ['👏', '🔥', '😂', '🚩'];
+
+    // Someone reacted live. Tell the player whose play it was.
+    onReaction(r) {
+        if (!this.addReaction(r)) return;
+        this.renderFeed();
+        const myId = this.mp.session && this.mp.session.playerId;
+        const ev = this.feedEvents.find(e => e.id === r.event_id);
+        if (!ev || ev.player_id !== myId || r.player_id === myId) return;
+        const what = ev.card ? `your ${ev.card}` : {
+            lead: 'your lead', chain: 'your chain bonus', milestone: 'your milestone',
+            join: 'you joining', undo: 'your undo', discard: 'your discard', end_penalty: 'your penalty'
+        }[ev.kind] || 'your play';
+        const text = {
+            '👏': `👏 ${r.player_name} applauds ${what}`,
+            '🔥': `🔥 ${r.player_name}: ${what} is on fire`,
+            '😂': `😂 ${r.player_name} is laughing at ${what}`,
+            '🚩': `🚩 ${r.player_name} doesn't buy ${what}`
+        }[r.emoji];
+        this.showMessage(text, r.emoji === '🚩' ? 'info' : 'success');
+        if (navigator.vibrate) navigator.vibrate(r.emoji === '🚩' ? [30, 60, 30] : 30);
+    }
+
+    async sendReaction(eventId, emoji) {
+        this.reactingTo = null;
+        const myId = this.mp.session.playerId;
+        // Show it straight away; the live update will match it.
+        this.addReaction({ event_id: eventId, player_id: myId, player_name: this.mp.session.playerName, emoji });
+        this.renderFeed();
+        try {
+            await this.mp.react(eventId, emoji);
+        } catch (err) {
+            this.showMessage(err.message, 'info');
+        }
     }
 
     formatPoints(n) {
@@ -429,6 +532,46 @@ class FootballGame {
             text.className = 'feed-text';
             text.textContent = this.describeEvent(ev, ev.player_id === myId);
             li.append(time, text);
+
+            const reactions = this.reactions.get(ev.id) || [];
+            if (reactions.length) {
+                const row = document.createElement('div');
+                row.className = 'feed-reactions';
+                FootballGame.REACTIONS.forEach(emoji => {
+                    const who = reactions.filter(r => r.emoji === emoji);
+                    if (!who.length) return;
+                    const chip = document.createElement('span');
+                    chip.className = 'reaction-count' + (emoji === '🚩' ? ' flag' : '');
+                    chip.textContent = `${emoji} ${who.length}`;
+                    chip.title = who.map(r => r.player_name).join(', ');
+                    row.appendChild(chip);
+                });
+                li.appendChild(row);
+            }
+
+            // Tap someone else's play to react.
+            if (ev.player_id !== myId && ev.kind !== 'game_end') {
+                li.onclick = () => {
+                    this.reactingTo = this.reactingTo === ev.id ? null : ev.id;
+                    this.renderFeed();
+                };
+                if (this.reactingTo === ev.id) {
+                    const picker = document.createElement('div');
+                    picker.className = 'reaction-picker';
+                    FootballGame.REACTIONS.forEach(emoji => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.textContent = emoji;
+                        btn.setAttribute('aria-label', emoji === '🚩' ? 'Doubt it' : `React ${emoji}`);
+                        btn.onclick = (e) => {
+                            e.stopPropagation();
+                            this.sendReaction(ev.id, emoji);
+                        };
+                        picker.appendChild(btn);
+                    });
+                    li.appendChild(picker);
+                }
+            }
             list.appendChild(li);
         });
     }
@@ -443,7 +586,14 @@ class FootballGame {
         document.getElementById('feed-section').style.display = 'none';
         this.feedEvents = [];
         this.feedIds = new Set();
+        this.reactions = new Map();
+        this.unread = 0;
         this.pendingEvents = [];
+        document.getElementById('tab-bar').style.display = 'none';
+        document.getElementById('ticker').style.display = 'none';
+        document.getElementById('standings-line').style.display = 'none';
+        document.body.classList.remove('has-tabs');
+        this.showTab('cards');
         this.updateEndGameButton();
         this.renderWelcome();
         this.showMessage(`Left game ${code}. Re-join any time with your name and PIN.`, 'info');
@@ -473,21 +623,23 @@ class FootballGame {
         const rank = 1 + rows.filter(r => r.score > me.score).length;
         const tied = rows.some(r => r.id !== me.id && r.score === me.score);
 
+        // Short enough to fit the scoreboard bar on a phone.
         let text;
         if (rows.length === 1) {
-            text = '1st of 1 · waiting for friends to join';
+            text = 'invite friends';
         } else if (rows.every(r => r.score === rows[0].score)) {
-            text = `${rows.length} players · all tied at ${me.score}`;
+            text = `all ${rows.length} tied`;
         } else if (rank === 1 && tied) {
-            text = `tied for 1st of ${rows.length}`;
+            text = `tied 1st/${rows.length}`;
         } else if (rank === 1) {
             const runnerUp = rows.find(r => r.id !== me.id);
-            text = `1st of ${rows.length} · you lead by ${me.score - runnerUp.score}`;
+            text = `1st/${rows.length} · up ${me.score - runnerUp.score}`;
         } else {
             const leader = rows[0];
-            text = `${tied ? 'tied ' : ''}${ordinal(rank)} of ${rows.length} · leader: ${leader.name} ${leader.score}`;
+            text = `${tied ? 'T-' : ''}${ordinal(rank)}/${rows.length} · ${leader.name} ${leader.score}`;
         }
         el.textContent = `🏆 ${text} ›`;
+        el.title = `${ordinal(rank)} of ${rows.length}. Leader: ${rows[0].name} ${rows[0].score}.`;
         el.style.display = '';
     }
 
@@ -668,8 +820,15 @@ class FootballGame {
         document.getElementById('host-btn').onclick = () => this.hostGame();
         document.getElementById('mp-continue-btn').onclick = () => this.continueGame();
         document.getElementById('mp-leave-btn').onclick = () => this.leaveMultiplayer();
-        document.getElementById('standings-line').onclick = () => {
-            document.getElementById('game-leaderboard-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById('standings-line').onclick = () => this.showTab('board');
+        document.getElementById('ticker').onclick = () => this.showTab('feed');
+        document.querySelectorAll('#tab-bar .tab').forEach(tab => {
+            tab.onclick = () => this.showTab(tab.dataset.tab);
+        });
+        document.getElementById('card-text-toggle').onclick = () => {
+            this.cardTextMode = this.cardTextMode === 'short' ? 'full' : 'short';
+            localStorage.setItem('football_card_text', this.cardTextMode);
+            this.displayHand();
         };
         document.getElementById('end-game-btn').onclick = () => this.confirmEndGame();
         document.getElementById('confirm-yes-btn').onclick = () => this.closeConfirm(true);
@@ -1027,6 +1186,10 @@ class FootballGame {
         
         container.innerHTML = '';
         container.classList.remove('at-limit');
+        container.classList.toggle('short-text', this.cardTextMode === 'short');
+        const toggle = document.getElementById('card-text-toggle');
+        toggle.textContent = this.cardTextMode === 'short' ? 'Text: Short' : 'Text: Full';
+        toggle.setAttribute('aria-label', this.cardTextMode === 'short' ? 'Show full card text' : 'Show short card text');
         statusEl.style.display = 'none';
         
         // Show hand notifications
@@ -1085,11 +1248,10 @@ class FootballGame {
         
         cardDiv.innerHTML = `
             <div class="card-header">
-                <span class="card-name">${card.name}</span>
+                <span class="card-name">${rarityIcon ? `<span class="card-rarity">${rarityIcon}</span>` : ''}${card.name}</span>
                 <span class="card-points">${pointsDisplay}</span>
             </div>
             <div class="card-description">${card.description}</div>
-            ${rarityIcon ? `<div class="card-rarity">${rarityIcon}</div>` : ''}
         `;
         
         return cardDiv;
@@ -1108,8 +1270,7 @@ class FootballGame {
         document.getElementById('current-score').textContent = this.score;
         document.getElementById('cards-played').textContent = this.cardsPlayed;
         document.getElementById('cards-remaining').textContent = this.cards.length;
-        document.getElementById('next-milestone').textContent = 
-            `${this.cardsPlayed} → ${Math.ceil((this.cardsPlayed + 1) / 10) * 10}`;
+        document.getElementById('next-milestone').textContent = `${this.cardsPlayed % 10}/10`;
         
         this.checkMilestoneApproach();
     }
@@ -1117,56 +1278,19 @@ class FootballGame {
     checkMilestoneApproach() {
         const nextMilestone = Math.ceil((this.cardsPlayed + 1) / 10) * 10;
         const cardsUntilMilestone = nextMilestone - this.cardsPlayed;
-        const approachBanner = document.getElementById('milestone-approach-banner');
-        
-        if (cardsUntilMilestone === 1) {
-            if (!approachBanner) {
-                this.createMilestoneApproachBanner();
-            }
-        } else if (approachBanner) {
-            approachBanner.remove();
-        }
-    }
-    
-    createMilestoneApproachBanner() {
-        const banner = document.createElement('div');
-        banner.id = 'milestone-approach-banner';
-        banner.className = 'milestone-approach-banner';
-        banner.innerHTML = `
-            <div class="milestone-banner-content">
-                <div class="milestone-banner-icon">🎯</div>
-                <div class="milestone-banner-text">
-                    <div class="milestone-banner-title">MILESTONE APPROACHING!</div>
-                    <div class="milestone-banner-subtitle">Next card earns milestone reward!</div>
-                </div>
-            </div>
-        `;
-        
-        const gameStats = document.querySelector('.game-stats');
-        gameStats.parentNode.insertBefore(banner, gameStats);
+        const chip = document.getElementById('milestone-chip');
+        const hot = cardsUntilMilestone === 1;
+        chip.classList.toggle('hot', hot);
+        if (hot) document.getElementById('next-milestone').textContent = 'next card +5!';
     }
     
     updateComboDisplay() {
-        const comboSection = document.getElementById('combo-section');
-        const chainSection = document.getElementById('chain-section');
-        
-        // Combo display
-        if (this.comboMultiplier > 1) {
-            comboSection.style.display = 'block';
-            document.getElementById('combo-multiplier').textContent = `${this.comboMultiplier}x NEXT CARD!`;
-            document.getElementById('combo-description').textContent = 'Special multiplier active on next event';
-        } else {
-            comboSection.style.display = 'none';
-        }
-        
-        // Chain display
-        if (this.defensiveChain > 0) {
-            chainSection.style.display = 'block';
-            document.getElementById('chain-counter').textContent = `🔗 CHAIN x${this.chainMultiplier.toFixed(1)}`;
-            document.getElementById('chain-description').textContent = `${this.defensiveChain} defensive plays in a row!`;
-        } else {
-            chainSection.style.display = 'none';
-        }
+        const combo = document.getElementById('combo-chip');
+        const chain = document.getElementById('chain-chip');
+        combo.style.display = this.comboMultiplier > 1 ? '' : 'none';
+        combo.textContent = `⚡ ${this.comboMultiplier}× next card`;
+        chain.style.display = this.defensiveChain > 0 ? '' : 'none';
+        chain.textContent = `🔗 ${this.defensiveChain} in a row · ${this.chainMultiplier}×`;
     }
     
     // ---------- Ending a game ----------

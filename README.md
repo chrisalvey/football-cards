@@ -17,6 +17,12 @@ host a game so friends can join with a code and compete on a live leaderboard.
   plays, undoes or discards, bonuses, who takes the lead, and the end-of-game hand
   penalties. Big moments (5+ points, multipliers, legendary cards, undos, lead
   changes, joins) also pop up on everyone's screen.
+- **On your phone:** a scoreboard bar stays pinned at the top (your score, rank,
+  the leader, the game code, and a live ticker of the latest play). Bottom tabs
+  switch between 🃏 Cards, 🏆 Board and 📣 Feed; the Feed tab shows how many plays
+  you haven't seen. **Text: Short/Full** collapses card descriptions to one line.
+- **Reactions:** tap anyone's play in the feed to react with 👏 🔥 😂, or 🚩 if you
+  don't believe it happened. They get a pop-up.
 - **Ending:** only the host sees **End Game**. After an "are you sure?" check it
   ends the game for everyone: cards left in each hand count against that player,
   every screen shows its final score, and no one can play or join after that.

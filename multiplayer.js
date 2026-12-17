@@ -97,6 +97,26 @@ class Multiplayer {
         this.session.gameStatus = 'ended';
     }
 
+    // React to someone else's play: 👏 🔥 😂 or 🚩 (doubt it).
+    async react(eventId, emoji) {
+        await this.rpc('react', {
+            p_player_id: this.session.playerId,
+            p_token: this.session.token,
+            p_event_id: eventId,
+            p_emoji: emoji
+        });
+    }
+
+    async fetchReactions() {
+        const { data, error } = await this.client
+            .from('event_reactions')
+            .select('event_id, player_id, player_name, emoji')
+            .eq('game_id', this.session.gameId)
+            .limit(1000);
+        if (error) throw new Error(error.message);
+        return data;
+    }
+
     // The most recent feed events, oldest first.
     async fetchEvents(limit = 40) {
         const { data, error } = await this.client
@@ -121,7 +141,7 @@ class Multiplayer {
 
     // Calls onChange whenever any player in this game scores, onGameEnded when
     // the host ends the game, and onEvent for each new play-by-play event.
-    subscribe(onChange, onGameEnded, onEvent) {
+    subscribe(onChange, onGameEnded, onEvent, onReaction) {
         this.unsubscribe();
         this.channel = this.client
             .channel(`game-${this.session.gameId}`)
@@ -136,6 +156,9 @@ class Multiplayer {
             .on('postgres_changes',
                 { event: 'INSERT', schema: 'public', table: 'game_events', filter: `game_id=eq.${this.session.gameId}` },
                 payload => { if (payload.new && onEvent) onEvent(payload.new); })
+            .on('postgres_changes',
+                { event: 'INSERT', schema: 'public', table: 'event_reactions', filter: `game_id=eq.${this.session.gameId}` },
+                payload => { if (payload.new && onReaction) onReaction(payload.new); })
             .subscribe();
     }
 

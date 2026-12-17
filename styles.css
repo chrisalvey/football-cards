@@ -831,3 +831,368 @@ body {
     text-align: center;
     padding: 10px;
 }
+
+/* =========================================================
+   Mobile game layout: sticky scoreboard, tabs, compact cards
+   ========================================================= */
+
+/* Sticky scoreboard bar */
+.game-bar {
+    position: sticky;
+    top: 0;
+    z-index: 500;
+    margin: -20px -20px 14px;
+    padding: 12px 16px 10px;
+    padding-top: calc(12px + env(safe-area-inset-top));
+    background: linear-gradient(135deg, #1a3466 0%, #234a8c 100%);
+    border-bottom: 1px solid rgba(255,255,255,0.15);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+}
+
+.bar-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.bar-score {
+    flex: 0 0 auto;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.bar-score #current-score {
+    font-size: 2em;
+    color: #4CAF50;
+    font-variant-numeric: tabular-nums;
+}
+
+.bar-score small {
+    margin-left: 3px;
+    font-size: 0.8em;
+    opacity: 0.7;
+    font-weight: 600;
+}
+
+.game-bar .standings-line {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 0.85em;
+}
+
+.bar-code {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.bar-code .game-code {
+    font-size: 0.85em;
+    padding: 3px 6px;
+    letter-spacing: 1px;
+}
+
+.share-icon-btn {
+    border: 1px solid rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.12);
+    border-radius: 999px;
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+    cursor: pointer;
+    color: inherit;
+}
+
+.bar-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin-top: 8px;
+    font-size: 0.78em;
+    opacity: 0.9;
+}
+
+.bar-meta .sync-status {
+    margin-left: auto;
+}
+
+.chip {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.12);
+    font-weight: 600;
+}
+
+.chip.hot {
+    background: rgba(255,152,0,0.85);
+    color: #fff;
+    animation: chipPulse 1.2s ease-in-out infinite;
+}
+
+.chip-combo {
+    background: rgba(255,152,0,0.85);
+}
+
+.chip-chain {
+    background: rgba(244,67,54,0.8);
+}
+
+@keyframes chipPulse {
+    50% { transform: scale(1.06); }
+}
+
+/* Live ticker: the latest play by anyone */
+.ticker {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 8px;
+    background: rgba(0,0,0,0.22);
+    color: #fff;
+    font: inherit;
+    font-size: 0.82em;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.ticker.flash {
+    animation: tickerFlash 1.2s ease-out;
+}
+
+@keyframes tickerFlash {
+    0% { background: rgba(255,215,0,0.55); }
+    100% { background: rgba(0,0,0,0.22); }
+}
+
+/* Tabs */
+.tab-panel {
+    display: none;
+}
+
+.tab-panel.active {
+    display: block;
+}
+
+body.has-tabs #game-screen.active {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+}
+
+.tab-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 440px;
+    z-index: 600;
+    display: flex;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(13,27,58,0.96);
+    border-top: 1px solid rgba(255,255,255,0.15);
+    backdrop-filter: blur(8px);
+}
+
+.tab {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 0;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: rgba(255,255,255,0.65);
+    font: inherit;
+    font-size: 1.25em;
+    cursor: pointer;
+}
+
+.tab span {
+    font-size: 0.55em;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+}
+
+.tab.active {
+    color: #fff;
+    background: rgba(255,255,255,0.12);
+}
+
+.badge {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 8px);
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: #f44336;
+    color: #fff;
+    font-size: 11px;
+    line-height: 18px;
+    font-weight: 700;
+}
+
+/* Section heading with a control on the right */
+.section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.section-head h3 {
+    margin: 0 !important;
+    text-align: left !important;
+}
+
+.mini-toggle {
+    border: 1px solid rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.1);
+    color: #fff;
+    border-radius: 999px;
+    padding: 4px 12px;
+    font: inherit;
+    font-size: 0.8em;
+    cursor: pointer;
+}
+
+.feed-hint {
+    margin: 0;
+    font-size: 0.75em !important;
+}
+
+.hand-section {
+    margin: 10px 0;
+}
+
+/* Compact cards */
+.hand-cards {
+    gap: 8px;
+}
+
+.card {
+    padding: 10px 12px;
+}
+
+.card:hover {
+    transform: none;
+}
+
+.card:active {
+    transform: scale(0.98);
+    background: rgba(255,255,255,0.2);
+}
+
+.card-header {
+    margin-bottom: 4px;
+}
+
+.card-rarity {
+    position: static;
+    font-size: 0.9em;
+    margin-right: 4px;
+}
+
+.hand-cards.short-text .card-description {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.75;
+}
+
+.game-actions {
+    margin-top: 6px;
+}
+
+.board-share {
+    margin-top: 12px;
+}
+
+/* Feed inside its own tab can use the whole screen */
+.tab-panel .play-feed {
+    max-height: none;
+}
+
+.feed-item {
+    flex-wrap: wrap;
+    cursor: pointer;
+}
+
+.feed-item.me {
+    cursor: default;
+}
+
+.feed-reactions {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-left: 58px;
+}
+
+.reaction-count {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.14);
+    font-size: 0.85em;
+}
+
+.reaction-count.flag {
+    background: rgba(244,67,54,0.35);
+}
+
+.reaction-picker {
+    flex-basis: 100%;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    padding-top: 6px;
+}
+
+.reaction-picker button {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.12);
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.reaction-picker button:active {
+    transform: scale(0.9);
+}
+
+/* Pop-ups sit at the bottom, above the tabs, and never block a tap */
+.message-container {
+    top: auto;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    pointer-events: none;
+    z-index: 700;
+}
+
+body.has-tabs .message-container {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+}
+
+.message-container .message {
+    margin-bottom: 8px;
+    padding: 10px 14px;
+    font-size: 0.92em;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+}

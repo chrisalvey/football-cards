@@ -84,74 +84,75 @@
 
         <!-- Game Screen -->
         <div id="game-screen" class="screen">
-            <div class="setup-info">
-                <h2>Football Cards Game</h2>
-                <p>Watch the game and play matching cards when events happen!</p>
-                <div id="game-code-badge" class="game-code-badge" style="display: none;">
-                    Game <span class="game-code" id="game-code-value"></span>
-                    <span id="sync-status" class="sync-status"></span>
-                    <button type="button" class="share-invite-btn share-invite-small">📨 Share Invite</button>
+            <!-- Sticky scoreboard: always visible while you scroll your cards -->
+            <header class="game-bar" id="game-bar">
+                <div class="bar-row">
+                    <div class="bar-score" aria-label="Your score">
+                        <span id="current-score">0</span><small>pts</small>
+                    </div>
                     <button type="button" id="standings-line" class="standings-line" style="display: none;"
-                            aria-label="Your standing. Tap to see the full leaderboard."></button>
+                            aria-label="Your standing. Tap for the leaderboard."></button>
+                    <div id="game-code-badge" class="bar-code" style="display: none;">
+                        <span class="game-code" id="game-code-value"></span>
+                        <button type="button" class="share-invite-btn share-icon-btn" aria-label="Share invite">📨</button>
+                    </div>
                 </div>
-            </div>
-
-            <!-- Combo System -->
-            <div class="combo-section" id="combo-section" style="display: none;">
-                <div class="combo-multiplier" id="combo-multiplier">2x COMBO!</div>
-                <div class="combo-description" id="combo-description">Next event card worth double points!</div>
-            </div>
-
-            <!-- Chain System -->
-            <div class="chain-section" id="chain-section" style="display: none;">
-                <div class="chain-counter" id="chain-counter">🔗 CHAIN x2</div>
-                <div class="combo-description" id="chain-description">Defensive momentum building!</div>
-            </div>
-
-            <!-- Game Stats -->
-            <div class="game-stats">
-                <div class="stats-row">
-                    <span class="stat-label">Your Score:</span>
-                    <span class="stat-value" id="current-score">0</span>
+                <div class="bar-meta">
+                    <span><span id="cards-played">0</span> played</span>
+                    <span><span id="cards-remaining">0</span> in deck</span>
+                    <span id="milestone-chip" class="chip">🎯 <span id="next-milestone">0/10</span></span>
+                    <span id="combo-chip" class="chip chip-combo" style="display: none;">2× next</span>
+                    <span id="chain-chip" class="chip chip-chain" style="display: none;">🔗 1.5×</span>
+                    <span id="sync-status" class="sync-status"></span>
                 </div>
-                <div class="stats-row">
-                    <span class="stat-label">Cards Played:</span>
-                    <span class="stat-value" id="cards-played">0</span>
+                <button type="button" id="ticker" class="ticker" style="display: none;"
+                        aria-label="Latest play. Tap for the play-by-play."></button>
+            </header>
+
+            <!-- Cards tab -->
+            <section class="tab-panel active" data-panel="cards">
+                <div class="hand-section">
+                    <div class="section-head">
+                        <h3>Your Cards</h3>
+                        <button type="button" id="card-text-toggle" class="mini-toggle"
+                                aria-label="Show full card text">Text: Short</button>
+                    </div>
+                    <div id="hand-status" class="hand-notification" style="display: none;"></div>
+                    <div id="player-hand" class="hand-cards"></div>
                 </div>
-                <div class="stats-row">
-                    <span class="stat-label">Cards Left:</span>
-                    <span class="stat-value" id="cards-remaining">60</span>
+                <div class="button-group game-actions">
+                    <button id="undo-btn" class="btn btn-secondary">↶ Undo</button>
+                    <button id="end-game-btn" class="btn btn-danger">End Game</button>
                 </div>
-                <div class="stats-row">
-                    <span class="stat-label">Progress:</span>
-                    <span class="stat-value" id="next-milestone">0 → 10</span>
+                <p id="host-only-note" class="mp-hint host-only-note" style="display: none;">Only the host can end this game.</p>
+            </section>
+
+            <!-- Board tab (multiplayer) -->
+            <section class="tab-panel" data-panel="board">
+                <div id="game-leaderboard-section" class="hand-section" style="display: none;">
+                    <h3>Leaderboard</h3>
+                    <div class="leaderboard" id="game-leaderboard"></div>
+                    <button type="button" class="btn btn-secondary share-invite-btn board-share">📨 Invite More Friends</button>
                 </div>
-            </div>
+            </section>
 
-            <!-- Player Hand -->
-            <div class="hand-section">
-                <h3>Your Cards</h3>
-                <div id="hand-status" class="hand-notification" style="display: none;"></div>
-                <div id="player-hand" class="hand-cards"></div>
-            </div>
+            <!-- Feed tab (multiplayer) -->
+            <section class="tab-panel" data-panel="feed">
+                <div id="feed-section" class="hand-section" style="display: none;">
+                    <div class="section-head">
+                        <h3>Play-by-Play</h3>
+                        <span class="mp-hint feed-hint">Tap a play to react · 🚩 = doubt it</span>
+                    </div>
+                    <ul id="play-feed" class="play-feed" aria-live="polite"></ul>
+                </div>
+            </section>
 
-            <!-- Live leaderboard (multiplayer only) -->
-            <div id="game-leaderboard-section" class="hand-section" style="display: none;">
-                <h3>Leaderboard</h3>
-                <div class="leaderboard" id="game-leaderboard"></div>
-            </div>
-
-            <!-- Live play-by-play (multiplayer only) -->
-            <div id="feed-section" class="hand-section" style="display: none;">
-                <h3>Play-by-Play</h3>
-                <ul id="play-feed" class="play-feed" aria-live="polite"></ul>
-            </div>
-
-            <div class="button-group">
-                <button id="undo-btn" class="btn btn-secondary">↶ Undo</button>
-                <button id="end-game-btn" class="btn btn-danger">End Game</button>
-            </div>
-            <p id="host-only-note" class="mp-hint host-only-note" style="display: none;">Only the host can end this game.</p>
+            <!-- Bottom tabs (multiplayer) -->
+            <nav id="tab-bar" class="tab-bar" style="display: none;" aria-label="Game sections">
+                <button type="button" class="tab active" data-tab="cards">🃏<span>Cards</span></button>
+                <button type="button" class="tab" data-tab="board">🏆<span>Board</span></button>
+                <button type="button" class="tab" data-tab="feed">📣<span>Feed</span><b id="feed-badge" class="badge" style="display: none;"></b></button>
+            </nav>
         </div>
 
         <!-- Message Container -->
