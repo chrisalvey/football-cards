@@ -72,7 +72,8 @@ class Multiplayer {
         return rows[0];
     }
 
-    async saveProgress(score, cardsPlayed, finished, state) {
+    // events: what happened since the last save, for everyone's play-by-play feed.
+    async saveProgress(score, cardsPlayed, finished, state, events = []) {
         if (!this.session) return;
         const ok = await this.rpc('save_progress', {
             p_player_id: this.session.playerId,
@@ -80,7 +81,8 @@ class Multiplayer {
             p_score: score,
             p_cards_played: cardsPlayed,
             p_finished: finished,
-            p_state: state
+            p_state: state,
+            p_events: events.length ? events : null
         });
         if (!ok) throw new Error('This browser is no longer signed in to the game. Re-join with your name and PIN.');
     }
@@ -95,6 +97,18 @@ class Multiplayer {
         this.session.gameStatus = 'ended';
     }
 
+    // The most recent feed events, oldest first.
+    async fetchEvents(limit = 40) {
+        const { data, error } = await this.client
+            .from('game_events')
+            .select('id, player_id, player_name, kind, card, points, detail, created_at')
+            .eq('game_id', this.session.gameId)
+            .order('id', { ascending: false })
+            .limit(limit);
+        if (error) throw new Error(error.message);
+        return data.reverse();
+    }
+
     async fetchLeaderboard() {
         const { data, error } = await this.client
             .from('players')
@@ -105,9 +119,9 @@ class Multiplayer {
         return data;
     }
 
-    // Calls onChange whenever any player in this game scores,
-    // and onGameEnded when the host ends the game.
-    subscribe(onChange, onGameEnded) {
+    // Calls onChange whenever any player in this game scores, onGameEnded when
+    // the host ends the game, and onEvent for each new play-by-play event.
+    subscribe(onChange, onGameEnded, onEvent) {
         this.unsubscribe();
         this.channel = this.client
             .channel(`game-${this.session.gameId}`)
@@ -119,6 +133,9 @@ class Multiplayer {
                 payload => {
                     if (payload.new && payload.new.status === 'ended' && onGameEnded) onGameEnded();
                 })
+            .on('postgres_changes',
+                { event: 'INSERT', schema: 'public', table: 'game_events', filter: `game_id=eq.${this.session.gameId}` },
+                payload => { if (payload.new && onEvent) onEvent(payload.new); })
             .subscribe();
     }
 

@@ -3,6 +3,9 @@ class FootballGame {
         this.mp = new Multiplayer(window.FOOTBALL_CARDS_CONFIG);
         this.syncInFlight = false;
         this.syncPending = false;
+        this.pendingEvents = [];   // feed events waiting to go out with the next save
+        this.feedEvents = [];      // play-by-play shown on screen
+        this.feedIds = new Set();
         this.resetGameState();
         this.loadStats();
         this.init();
@@ -111,8 +114,10 @@ class FootballGame {
                 JSON.stringify({ playerId: this.mp.session.playerId, state }));
             this.syncToServer();
         } else if (this.finished) {
+            this.pendingEvents = [];
             localStorage.removeItem(FootballGame.SOLO_SAVE_KEY);
         } else {
+            this.pendingEvents = [];   // solo: no one to tell
             localStorage.setItem(FootballGame.SOLO_SAVE_KEY, JSON.stringify(state));
         }
     }
@@ -128,13 +133,21 @@ class FootballGame {
         try {
             do {
                 this.syncPending = false;
-                await this.mp.saveProgress(this.score, this.cardsPlayed, this.finished, this.serializeState());
+                const events = this.pendingEvents.splice(0);
+                try {
+                    await this.mp.saveProgress(this.score, this.cardsPlayed, this.finished,
+                                               this.serializeState(), events);
+                } catch (err) {
+                    this.pendingEvents.unshift(...events);   // send them with the next save
+                    throw err;
+                }
             } while (this.syncPending);
             this.setSyncStatus('✓ saved');
             this.refreshLeaderboard();
         } catch (err) {
             console.error(err);
             if (/has ended/.test(err.message)) {
+                this.pendingEvents = [];
                 this.setSyncStatus('');
                 this.finishMultiplayerGame();
                 return;
@@ -195,7 +208,9 @@ class FootballGame {
         document.getElementById('game-code-value').textContent = row.game_code;
         document.getElementById('game-leaderboard-section').style.display = 'block';
         this.refreshLeaderboard();
-        this.mp.subscribe(() => this.refreshLeaderboard(), () => this.finishMultiplayerGame());
+        this.mp.subscribe(() => this.refreshLeaderboard(), () => this.finishMultiplayerGame(),
+                          ev => this.onFeedEvent(ev));
+        this.loadFeed();
         this.updateEndGameButton();
         this.renderWelcome();
     }
@@ -301,6 +316,123 @@ class FootballGame {
         this.showMessage(`Invited to game ${code} — enter your name and a PIN to join.`, 'special');
     }
 
+    // ---------- Play-by-play feed ----------
+
+    static LEGENDARY = new Set(['Pick Six', 'Hail Mary']);
+    static DEFENSIVE = new Set(['Interception', 'Sack', 'Fumble Recovery', 'Pick Six', 'Blocked Kick', 'Red Zone Stop']);
+
+    queueEvent(kind, card, points, detail = '') {
+        if (!this.mp.session) return;
+        this.pendingEvents.push({ kind, card, points, detail });
+    }
+
+    async loadFeed() {
+        document.getElementById('feed-section').style.display = 'block';
+        try {
+            const events = await this.mp.fetchEvents();
+            this.feedEvents = [];
+            this.feedIds = new Set();
+            events.forEach(ev => this.addFeedEvent(ev));
+            this.renderFeed();
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    addFeedEvent(ev) {
+        if (this.feedIds.has(ev.id)) return false;
+        this.feedIds.add(ev.id);
+        this.feedEvents.push(ev);
+        if (this.feedEvents.length > 60) this.feedEvents.shift();
+        return true;
+    }
+
+    // A new event arrived live: add it to the feed, and pop up the ones worth interrupting for.
+    onFeedEvent(ev) {
+        if (!this.addFeedEvent(ev)) return;
+        this.renderFeed();
+        const mine = this.mp.session && ev.player_id === this.mp.session.playerId;
+        const toast = this.feedToast(ev, mine);
+        if (toast) this.showMessage(toast.text, toast.type);
+    }
+
+    formatPoints(n) {
+        return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '';
+    }
+
+    // Text for one feed line, e.g. "Sam played 🌟 Pick Six +24 (2×)".
+    describeEvent(ev, mine) {
+        const who = mine ? 'You' : ev.player_name;
+        const pts = this.formatPoints(ev.points);
+        const icon = FootballGame.LEGENDARY.has(ev.card) ? '🌟 ' : FootballGame.DEFENSIVE.has(ev.card) ? '🛡️ ' : '';
+        const detail = ev.detail ? ` (${ev.detail})` : '';
+        switch (ev.kind) {
+            case 'join': return `👋 ${who} joined the game`;
+            case 'play': return `${who} played ${icon}${ev.card}${pts ? ' ' + pts : ''}${detail}`;
+            case 'undo': return `↶ ${who} undid ${ev.card}${pts ? ' ' + pts : ''}`;
+            case 'discard': return `🗑️ ${who} discarded ${ev.card}`;
+            case 'milestone': return `🎯 ${who} hit ${ev.detail} ${pts}`;
+            case 'chain': return `🔗 ${who}: ${ev.detail} ${pts}`;
+            case 'lead': return `👑 ${mine ? 'You' : ev.player_name} took the lead with ${ev.points}`;
+            case 'end_penalty': return `🃏 ${who} lost ${Math.abs(ev.points)} for ${ev.detail} left in hand`;
+            case 'game_end': return `🏁 ${mine ? 'You' : ev.player_name} ended the game`;
+            default: return `${who}: ${ev.kind}`;
+        }
+    }
+
+    // Pop-ups: big plays, undos, chains, joins and lead changes by others; your own lead changes.
+    // Small plays (under 5 points, no multiplier) only go in the feed, so a busy drive isn't a wall of pop-ups.
+    feedToast(ev, mine) {
+        if (ev.kind === 'end_penalty' || ev.kind === 'game_end') return null;   // the results box covers these
+        if (mine) {
+            return ev.kind === 'lead' ? { text: '👑 You took the lead!', type: 'special' } : null;
+        }
+        const text = this.describeEvent(ev, false);
+        switch (ev.kind) {
+            case 'lead':
+            case 'chain':
+                return { text, type: 'special' };
+            case 'join':
+            case 'undo':
+                return { text, type: 'info' };
+            case 'play': {
+                const big = ev.points >= 5 || FootballGame.LEGENDARY.has(ev.card) || Boolean(ev.detail);
+                if (!big) return null;
+                return { text, type: FootballGame.LEGENDARY.has(ev.card) || ev.points >= 10 ? 'special' : 'success' };
+            }
+            default:
+                return null;
+        }
+    }
+
+    renderFeed() {
+        const list = document.getElementById('play-feed');
+        list.innerHTML = '';
+        if (!this.feedEvents.length) {
+            const empty = document.createElement('li');
+            empty.className = 'feed-empty';
+            empty.textContent = 'Plays will show up here as they happen.';
+            list.appendChild(empty);
+            return;
+        }
+        const myId = this.mp.session && this.mp.session.playerId;
+        [...this.feedEvents].reverse().forEach(ev => {
+            const li = document.createElement('li');
+            li.className = `feed-item feed-${ev.kind}`;
+            if (ev.player_id === myId) li.classList.add('me');
+            if (ev.points < 0) li.classList.add('negative');
+            if (FootballGame.LEGENDARY.has(ev.card)) li.classList.add('legendary');
+            const time = document.createElement('span');
+            time.className = 'feed-time';
+            time.textContent = new Date(ev.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            const text = document.createElement('span');
+            text.className = 'feed-text';
+            text.textContent = this.describeEvent(ev, ev.player_id === myId);
+            li.append(time, text);
+            list.appendChild(li);
+        });
+    }
+
     leaveMultiplayer() {
         const code = this.mp.session && this.mp.session.gameCode;
         this.mp.leave();
@@ -308,6 +440,10 @@ class FootballGame {
         this.resetGameState();
         document.getElementById('game-code-badge').style.display = 'none';
         document.getElementById('game-leaderboard-section').style.display = 'none';
+        document.getElementById('feed-section').style.display = 'none';
+        this.feedEvents = [];
+        this.feedIds = new Set();
+        this.pendingEvents = [];
         this.updateEndGameButton();
         this.renderWelcome();
         this.showMessage(`Left game ${code}. Re-join any time with your name and PIN.`, 'info');
@@ -590,23 +726,32 @@ class FootballGame {
             return;
         }
         
+        const handBefore = new Set(this.hand.map(c => c.id));
+        const scoreBefore = this.score;
         this.saveToHistory(card, cardIndex);
         this.hand.splice(cardIndex, 1);
         this.cardsPlayed++;
         this.discardPile.push(card);
         
+        this.lastPlayDetail = '';
         this.processCard(card);
+        this.queueEvent('play', card.name, this.score - scoreBefore, this.lastPlayDetail);
         this.autoDrawCards();
+        // Remember what this play drew, so Undo can put those cards back.
+        this.playHistory[this.playHistory.length - 1].drawn =
+            this.hand.filter(c => !handBefore.has(c.id)).map(c => c.id);
         this.displayHand();
         this.updateDisplay();
-        this.checkMilestoneBonus();
+        this.checkMilestoneBonus(card);
         this.updateDisplay();
         this.persist();
     }
     
     processCard(card) {
-        // Handle defensive chain
-        if (card.category === 'defensive' || card.type === 'defensive') {
+        // Handle defensive chain. Combo Boost uses the active chain without breaking it.
+        if (card.name === 'Combo Boost') {
+            // chain left as is
+        } else if (card.category === 'defensive' || card.type === 'defensive') {
             this.defensiveChain++;
             this.chainMultiplier = this.defensiveChain >= 2 ? 
                 Math.min(1 + ((this.defensiveChain - 1) * 0.5), 3) : 1;
@@ -639,6 +784,7 @@ class FootballGame {
         let message = `${card.name} for ${points} points!`;
         if (multiplier > 1) {
             message += ` (${multiplier.toFixed(1)}x multiplier!)`;
+            this.lastPlayDetail = `${+multiplier.toFixed(1)}×`;
         }
         if (card.rarity === 'legendary') {
             message = `🌟 LEGENDARY! ${message}`;
@@ -658,18 +804,26 @@ class FootballGame {
                 this.drawExtraCards(2);
                 this.showMessage('Drew 2 extra cards!', 'success');
                 break;
-            case 'Combo Boost':
+            case 'Combo Boost': {
                 const bonus = Math.round(3 * this.chainMultiplier);
                 this.score += bonus;
-                this.showMessage(`Combo Boost! +${bonus} immediate points!`, 'success');
+                if (this.chainMultiplier > 1) this.lastPlayDetail = `${this.chainMultiplier}× chain`;
+                this.showMessage(`Combo Boost! +${bonus} immediate points!` +
+                    (this.chainMultiplier > 1 ? ` (${this.chainMultiplier}x chain)` : ''), 'success');
                 break;
+            }
         }
     }
     
     handleDefensiveCard(card) {
-        const points = Math.round(card.points * this.chainMultiplier);
+        // Same multipliers as defensive event cards: chain and Double Next.
+        const multiplier = this.comboMultiplier * this.chainMultiplier;
+        const points = Math.round(card.points * multiplier);
         this.score += points;
-        this.showMessage(`🛡️ ${card.name}! +${points} points!`, 'success');
+        if (multiplier > 1) this.lastPlayDetail = `${+multiplier.toFixed(1)}×`;
+        this.showMessage(`🛡️ ${card.name}! +${points} points!` +
+            (multiplier > 1 ? ` (${multiplier.toFixed(1)}x multiplier!)` : ''), 'success');
+        this.comboMultiplier = 1;
     }
     
     autoDrawCards() {
@@ -775,22 +929,29 @@ class FootballGame {
         document.getElementById('discard-modal').remove();
         
         this.showMessage(`Discarded ${cardToDiscard.name} back to deck`, 'info');
+        this.queueEvent('discard', cardToDiscard.name, 0);
+        this.autoDrawCards();   // refill if the discard left 2 or fewer cards
         this.displayHand();
         this.updateDisplay();
         this.persist();
     }
     
-    checkMilestoneBonus() {
+    checkMilestoneBonus(card) {
         if (this.cardsPlayed > 0 && this.cardsPlayed % 10 === 0) {
             const bonus = 5;
             this.score += bonus;
             this.showMessage(`🎯 ${this.cardsPlayed} Cards Milestone! +${bonus} bonus points!`, 'success');
+            this.queueEvent('milestone', null, bonus, `${this.cardsPlayed} cards played`);
         }
         
-        if (this.defensiveChain >= 3 && this.defensiveChain % 3 === 0) {
+        // Only a defensive card extends the chain, so only it can earn the chain bonus
+        // (Combo Boost keeps the chain going without paying the bonus again).
+        const defensive = card && (card.category === 'defensive' || card.type === 'defensive');
+        if (defensive && this.defensiveChain >= 3 && this.defensiveChain % 3 === 0) {
             const chainBonus = this.defensiveChain * 2;
             this.score += chainBonus;
             this.showMessage(`🔗 Defensive Chain ${this.defensiveChain}! +${chainBonus} chain bonus!`, 'special');
+            this.queueEvent('chain', null, chainBonus, `${this.defensiveChain}-card defensive chain`);
         }
     }
     
@@ -802,23 +963,40 @@ class FootballGame {
         }
         
         const lastPlay = this.playHistory.pop();
+        const scoreBeforeUndo = this.score;
         this.score = lastPlay.scoreBefore;
         this.cardsPlayed = lastPlay.cardsPlayedBefore;
         this.defensiveChain = lastPlay.defensiveChainBefore;
         this.chainMultiplier = lastPlay.chainMultiplierBefore;
-        
-        // Restore card to hand
-        const cardIndex = this.discardPile.findIndex(card => card.id === lastPlay.card.id);
-        if (cardIndex !== -1) {
-            this.discardPile.splice(cardIndex, 1);
+        if (lastPlay.comboMultiplierBefore !== undefined) {
+            this.comboMultiplier = lastPlay.comboMultiplierBefore;   // undoing Double Next removes its 2x
         }
-        
-        this.hand.splice(lastPlay.cardIndex, 0, lastPlay.card);
-        
-        // Remove excess cards if over 7
-        while (this.hand.length > 7) {
-            this.cards.push(this.hand.pop());
+
+        // Take the played card back out of the discard pile (or the deck, if it was reshuffled)
+        for (const pile of [this.discardPile, this.cards]) {
+            const i = pile.findIndex(card => card.id === lastPlay.card.id);
+            if (i !== -1) {
+                pile.splice(i, 1);
+                break;
+            }
         }
+
+        if (lastPlay.drawn) {
+            // Put back the cards this play drew (Draw Cards or a refill), on top of the deck in order.
+            const drawn = lastPlay.drawn
+                .map(id => this.hand.find(c => c.id === id))
+                .filter(Boolean);
+            this.hand = this.hand.filter(c => !lastPlay.drawn.includes(c.id));
+            for (let i = drawn.length - 1; i >= 0; i--) this.cards.push(drawn[i]);
+            this.hand.splice(Math.min(lastPlay.cardIndex, this.hand.length), 0, lastPlay.card);
+        } else {
+            // Saved before this fix: old behaviour.
+            this.hand.splice(lastPlay.cardIndex, 0, lastPlay.card);
+            while (this.hand.length > 7) {
+                this.cards.push(this.hand.pop());
+            }
+        }
+        this.queueEvent('undo', lastPlay.card.name, this.score - scoreBeforeUndo);
         
         this.displayHand();
         this.updateDisplay();
@@ -834,7 +1012,8 @@ class FootballGame {
             scoreBefore: this.score,
             cardsPlayedBefore: this.cardsPlayed,
             defensiveChainBefore: this.defensiveChain,
-            chainMultiplierBefore: this.chainMultiplier
+            chainMultiplierBefore: this.chainMultiplier,
+            comboMultiplierBefore: this.comboMultiplier
         });
         
         if (this.playHistory.length > 5) {
@@ -1082,6 +1261,7 @@ class FootballGame {
         const session = this.mp.session;
         const canEnd = !this.finished && (!session || session.isHost);
         document.getElementById('end-game-btn').style.display = canEnd ? '' : 'none';
+        document.getElementById('undo-btn').style.display = this.finished ? 'none' : '';
         const note = document.getElementById('host-only-note');
         note.style.display = session && !session.isHost && !this.finished ? 'block' : 'none';
     }
@@ -1160,6 +1340,7 @@ class FootballGame {
     
     showMessage(text, type = 'info') {
         const container = document.getElementById('message-container');
+        while (container.children.length >= 4) container.firstElementChild.remove();
         const message = document.createElement('div');
         message.className = `message message-${type}`;
         message.textContent = text;

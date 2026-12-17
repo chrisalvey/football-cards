@@ -771,3 +771,63 @@ body {
 .standings-line:hover {
     background: rgba(255,215,0,0.2);
 }
+
+/* ---------- Play-by-play feed ---------- */
+.play-feed {
+    list-style: none;
+    max-height: 320px;
+    overflow-y: auto;
+    text-align: left;
+    margin: 0;
+    padding: 0;
+}
+
+.feed-item {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    padding: 7px 10px;
+    border-radius: 8px;
+    margin-bottom: 4px;
+    background: rgba(255,255,255,0.06);
+    font-size: 0.9em;
+    line-height: 1.35;
+}
+
+.feed-item.me {
+    background: rgba(76,175,80,0.18);
+}
+
+.feed-item.negative .feed-text {
+    color: #ffab91;
+}
+
+.feed-item.legendary,
+.feed-item.feed-lead {
+    background: rgba(255,215,0,0.16);
+    border: 1px solid rgba(255,215,0,0.4);
+}
+
+.feed-item.feed-join,
+.feed-item.feed-game_end {
+    opacity: 0.8;
+    font-style: italic;
+}
+
+.feed-time {
+    flex: 0 0 auto;
+    font-size: 0.8em;
+    opacity: 0.6;
+    font-variant-numeric: tabular-nums;
+}
+
+.feed-text {
+    flex: 1 1 auto;
+}
+
+.feed-empty {
+    opacity: 0.6;
+    font-size: 0.9em;
+    text-align: center;
+    padding: 10px;
+}

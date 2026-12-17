@@ -13,6 +13,10 @@ host a game so friends can join with a code and compete on a live leaderboard.
   enter the same code, name and PIN. Your score, hand and deck come back exactly as
   they were. On the same device, refreshing the page reconnects automatically.
 - Every play is saved to the database. The leaderboard updates live for everyone.
+- **Play-by-Play:** a live feed under the leaderboard shows every card each player
+  plays, undoes or discards, bonuses, who takes the lead, and the end-of-game hand
+  penalties. Big moments (5+ points, multipliers, legendary cards, undos, lead
+  changes, joins) also pop up on everyone's screen.
 - **Ending:** only the host sees **End Game**. After an "are you sure?" check it
   ends the game for everyone: cards left in each hand count against that player,
   every screen shows its final score, and no one can play or join after that.
