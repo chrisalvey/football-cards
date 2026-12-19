@@ -6,3 +6,6 @@
 - If a change needs a database change, add the file to `supabase/migrations/` and apply it to
   the live Supabase project (football-cards) as part of deploying.
 - After deploying, check the live site serves the new code.
+- To review played games (chat feedback, card balance), use the `game-review` skill in
+  `.claude/skills/game-review/`. Its reports quote players, so they go in `reports/`, which
+  is git-ignored: never commit them (this repository is public).
