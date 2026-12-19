@@ -66,8 +66,12 @@ class FootballGame {
         return { id, name, points, type, rarity, category };
     }
 
+    // Cards renamed since a game was saved: old name -> new name.
+    static RENAMED = { 'Challenge Flag': "Coach's Challenge" };
+
     expandCard(card) {
-        return { ...card, description: this.getCardDescription(card.name) };
+        const name = FootballGame.RENAMED[card.name] || card.name;
+        return { ...card, name, description: this.getCardDescription(name) };
     }
 
     serializeState() {
@@ -891,7 +895,7 @@ class FootballGame {
             { name: 'Two-Point Conversion', points: 3, type: 'event', count: 1, rarity: 'rare' },
             { name: 'Red Zone Stop', points: 6, type: 'defensive', count: 1, rarity: 'rare' },
             { name: 'End of Quarter', points: 4, type: 'event', count: 4, rarity: 'uncommon' },
-            { name: 'Challenge Flag', points: 12, type: 'event', count: 2, rarity: 'rare' },
+            { name: "Coach's Challenge", points: 12, type: 'event', count: 2, rarity: 'rare' },
             { name: 'Discard', points: 0, type: 'special', count: 5, rarity: 'uncommon' }
         ];
         
@@ -926,7 +930,7 @@ class FootballGame {
             'Running Play': 'Ball carrier attempts to advance by running (includes handoffs and direct snaps)',
             'Completed Pass': 'Pass attempt successfully caught by intended receiver',
             'Incomplete Pass': 'Pass attempt falls incomplete - not caught by intended receiver',
-            'Timeout': 'Team or referee stops the game clock (includes injury timeouts)',
+            'Timeout': 'A team timeout, an injury timeout, or the two-minute warning (pros and college). TV commercial breaks don\'t count',
             'Third Down Conversion': 'Team successfully gets first down on 3rd down attempt',
             'Double Next': 'Play this card, then your next scoring card scores 2x points',
             'Draw Cards': 'Add 2 cards to your hand (up to 10 card limit)',
@@ -935,10 +939,10 @@ class FootballGame {
             'Pick Six': 'Interception returned for touchdown',
             'Hail Mary': 'Long touchdown pass (40+ yards)',
             'Blocked Kick': 'Defense blocks field goal attempt, extra point, or punt',
-            'Two-Point Conversion': 'Team attempts 2-point conversion',
+            'Two-Point Conversion': 'Team attempts a 2-point conversion, made or not (includes the 2-point plays in college overtime)',
             'Red Zone Stop': 'Offense fails to get any score in the red zone - including at end of half/game',
-            'End of Quarter': 'Quarter ends (1st, 2nd, 3rd quarter, or end of game)',
-            'Challenge Flag': 'Coach throws challenge flag to dispute referee call (12 points regardless of outcome)',
+            'End of Quarter': 'Any quarter ends: 1st, 2nd, 3rd or 4th (end of game or regulation), or an overtime period ends',
+            "Coach's Challenge": 'A coach asks for a replay review of a call. Pros: the coach throws the red flag. College: the coach calls timeout to request a review. Counts win or lose. Booth reviews started by the replay official don\'t count',
             'Discard': 'Choose one card from your hand to return to the deck (one-time use)'
         };
         return descriptions[cardName];
@@ -1105,7 +1109,7 @@ class FootballGame {
     }
     
     // Offense cards break a defensive chain. Everything else (Punt, Penalty, Timeout,
-    // Incomplete Pass, End of Quarter, Challenge Flag, Safety, action cards) leaves it alone.
+    // Incomplete Pass, End of Quarter, Coach's Challenge, Safety, action cards) leaves it alone.
     static OFFENSE = new Set(['Touchdown', 'Field Goal', 'First Down', 'Running Play', 'Completed Pass',
                               'Third Down Conversion', 'Hail Mary', 'Two-Point Conversion']);
 
