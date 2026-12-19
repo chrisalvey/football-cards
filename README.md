@@ -64,6 +64,17 @@ friends can join with a code and compete on a live leaderboard.
 - **Ending:** only the host sees **End Game**. After an "are you sure?" check it
   ends the game for everyone: cards left in each hand count against that player,
   every screen shows its final score, and no one can play or join after that.
+  The host also has **🏁 End** in the top bar, with **📣 Send Last Call** (posts a
+  warning in chat). When the game ends the chat posts every final score and
+  congratulates the winner.
+- **Invite:** 📨 opens a QR code of the invite link (for friends in the same room)
+  and a button to send the link.
+- **Discard:** tap the Discard card, pick the card to throw back into the deck,
+  then confirm.
+- **The deck** (101 cards per player) is the `CARD_TYPES` list in `game.js`. Rare
+  plays (Safety, Coach's Challenge, Pick Six, Hail Mary, Two-Point Conversion, Red
+  Zone Stop) have 1 copy each. Point changes there also apply to games in progress.
+  To see how cards are doing in real games, use the `game-review` skill.
 - Anyone who types an existing player's name gets that player's game. That's on
   purpose, to keep joining simple. (The database still takes a PIN; the app sends
   the same one, 0000, for everyone.)

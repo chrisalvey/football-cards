@@ -69,11 +69,42 @@ class FootballGame {
     }
 
     // Cards renamed since a game was saved: old name -> new name.
+    // The deck: points and copies of each card (every player gets their own deck).
+    // Rare plays get 1 copy and big points, so they're a jackpot rather than a card that clogs your hand.
+    static CARD_TYPES = [
+        { name: 'Touchdown', points: 7, type: 'event', count: 6, rarity: 'common' },
+        { name: 'Field Goal', points: 3, type: 'event', count: 6, rarity: 'common' },
+        { name: 'Interception', points: 5, type: 'event', count: 4, rarity: 'uncommon', category: 'defensive' },
+        { name: 'Sack', points: 3, type: 'event', count: 4, rarity: 'common', category: 'defensive' },
+        { name: 'Safety', points: 10, type: 'event', count: 1, rarity: 'rare' },
+        { name: 'Penalty', points: 2, type: 'event', count: 4, rarity: 'common' },
+        { name: 'First Down', points: 1, type: 'event', count: 8, rarity: 'common' },
+        { name: 'Punt', points: 1, type: 'event', count: 5, rarity: 'common' },
+        { name: 'Running Play', points: 1, type: 'event', count: 10, rarity: 'common' },
+        { name: 'Completed Pass', points: 2, type: 'event', count: 8, rarity: 'common' },
+        { name: 'Incomplete Pass', points: 2, type: 'event', count: 8, rarity: 'common' },
+        { name: 'Timeout', points: 1, type: 'event', count: 6, rarity: 'common' },
+        { name: 'Third Down Conversion', points: 3, type: 'event', count: 4, rarity: 'uncommon' },
+        { name: 'Double Next', points: 0, type: 'action', count: 3, rarity: 'uncommon' },
+        { name: 'Draw Cards', points: 0, type: 'action', count: 3, rarity: 'uncommon' },
+        { name: 'Combo Boost', points: 0, type: 'action', count: 2, rarity: 'uncommon' },
+        { name: 'Fumble Recovery', points: 4, type: 'event', count: 2, rarity: 'uncommon', category: 'defensive' },
+        { name: 'Pick Six', points: 12, type: 'event', count: 1, rarity: 'legendary', category: 'defensive' },
+        { name: 'Hail Mary', points: 12, type: 'event', count: 1, rarity: 'legendary' },
+        { name: 'Blocked Kick', points: 5, type: 'event', count: 2, rarity: 'rare', category: 'defensive' },
+        { name: 'Two-Point Conversion', points: 3, type: 'event', count: 1, rarity: 'rare' },
+        { name: 'Red Zone Stop', points: 6, type: 'defensive', count: 1, rarity: 'rare' },
+        { name: 'End of Quarter', points: 4, type: 'event', count: 4, rarity: 'uncommon' },
+        { name: "Coach's Challenge", points: 12, type: 'event', count: 1, rarity: 'rare' },
+        { name: 'Discard', points: 0, type: 'special', count: 5, rarity: 'uncommon' }
+    ];
+
     static RENAMED = { 'Challenge Flag': "Coach's Challenge" };
 
     expandCard(card) {
         const name = FootballGame.RENAMED[card.name] || card.name;
-        return { ...card, name, description: this.getCardDescription(name) };
+        const def = FootballGame.CARD_TYPES.find(t => t.name === name);
+        return { ...card, name, points: def ? def.points : card.points, description: this.getCardDescription(name) };
     }
 
     serializeState() {
@@ -929,8 +960,10 @@ class FootballGame {
                 this.renderFeed();
                 this.updateTicker(false);
             }
+            return true;
         } catch (err) {
             this.showMessage(err.message, 'info');
+            return false;
         } finally {
             send.disabled = false;
         }
@@ -1325,33 +1358,7 @@ class FootballGame {
     }
     
     generateCards() {
-        const cardTypes = [
-            { name: 'Touchdown', points: 7, type: 'event', count: 6, rarity: 'common' },
-            { name: 'Field Goal', points: 3, type: 'event', count: 6, rarity: 'common' },
-            { name: 'Interception', points: 5, type: 'event', count: 4, rarity: 'uncommon', category: 'defensive' },
-            { name: 'Sack', points: 3, type: 'event', count: 5, rarity: 'common', category: 'defensive' },
-            { name: 'Safety', points: 4, type: 'event', count: 2, rarity: 'rare' },
-            { name: 'Penalty', points: 2, type: 'event', count: 4, rarity: 'common' },
-            { name: 'First Down', points: 1, type: 'event', count: 8, rarity: 'common' },
-            { name: 'Punt', points: 1, type: 'event', count: 5, rarity: 'common' },
-            { name: 'Running Play', points: 1, type: 'event', count: 10, rarity: 'common' },
-            { name: 'Completed Pass', points: 2, type: 'event', count: 8, rarity: 'common' },
-            { name: 'Incomplete Pass', points: 2, type: 'event', count: 8, rarity: 'common' },
-            { name: 'Timeout', points: 1, type: 'event', count: 6, rarity: 'common' },
-            { name: 'Third Down Conversion', points: 3, type: 'event', count: 4, rarity: 'uncommon' },
-            { name: 'Double Next', points: 0, type: 'action', count: 3, rarity: 'uncommon' },
-            { name: 'Draw Cards', points: 0, type: 'action', count: 3, rarity: 'uncommon' },
-            { name: 'Combo Boost', points: 0, type: 'action', count: 2, rarity: 'uncommon' },
-            { name: 'Fumble Recovery', points: 4, type: 'event', count: 3, rarity: 'uncommon', category: 'defensive' },
-            { name: 'Pick Six', points: 12, type: 'event', count: 1, rarity: 'legendary', category: 'defensive' },
-            { name: 'Hail Mary', points: 12, type: 'event', count: 1, rarity: 'legendary' },
-            { name: 'Blocked Kick', points: 5, type: 'event', count: 2, rarity: 'rare', category: 'defensive' },
-            { name: 'Two-Point Conversion', points: 3, type: 'event', count: 1, rarity: 'rare' },
-            { name: 'Red Zone Stop', points: 6, type: 'defensive', count: 1, rarity: 'rare' },
-            { name: 'End of Quarter', points: 4, type: 'event', count: 4, rarity: 'uncommon' },
-            { name: "Coach's Challenge", points: 12, type: 'event', count: 2, rarity: 'rare' },
-            { name: 'Discard', points: 0, type: 'special', count: 5, rarity: 'uncommon' }
-        ];
+        const cardTypes = FootballGame.CARD_TYPES;
         
         const deck = [];
         cardTypes.forEach(cardType => {
@@ -1380,8 +1387,8 @@ class FootballGame {
             'Safety': 'Offensive player tackled in own end zone or intentional grounding in end zone',
             'Penalty': 'Referee throws penalty flag',
             'First Down': 'Offensive team earns first down through yardage gained or penalty (excludes possession changes)',
-            'Punt': 'Team punts on 4th down',
-            'Running Play': 'Ball carrier attempts to advance by running (includes handoffs and direct snaps)',
+            'Punt': 'Any punt, including pooch punts and punts that get muffed or blocked. Fake punts don\'t count',
+            'Running Play': 'Ball carrier runs with it: handoffs, direct snaps, QB runs and scrambles. Kneel-downs count too',
             'Completed Pass': 'Pass attempt successfully caught by intended receiver',
             'Incomplete Pass': 'Pass attempt falls incomplete - not caught by intended receiver',
             'Timeout': 'A team timeout, an injury timeout, or the two-minute warning (pros and college). TV commercial breaks don\'t count',
@@ -1391,13 +1398,13 @@ class FootballGame {
             'Combo Boost': '+3 points, times your defensive chain: +5 at 1.5x, +6 at 2x, +8 at 2.5x, +9 at 3x. Play it right after 2+ defensive cards. Doesn\'t break the chain',
             'Fumble Recovery': 'Opposing team recovers a fumble, resulting in change of possession (includes muffed punts - excludes same team recovering own fumble)',
             'Pick Six': 'Interception returned for touchdown',
-            'Hail Mary': 'Long touchdown pass (40+ yards)',
+            'Hail Mary': '40+ YARD TD PASS: any touchdown pass of 40 yards or more. It doesn\'t have to be a true Hail Mary heave',
             'Blocked Kick': 'Defense blocks field goal attempt, extra point, or punt',
             'Two-Point Conversion': 'Team attempts a 2-point conversion, made or not (includes the 2-point plays in college overtime)',
             'Red Zone Stop': 'Offense fails to get any score in the red zone - including at end of half/game',
             'End of Quarter': 'Any quarter ends: 1st, 2nd, 3rd or 4th (end of game or regulation), or an overtime period ends',
             "Coach's Challenge": 'A coach asks for a replay review of a call. Pros: the coach throws the red flag. College: the coach calls timeout to request a review. Counts win or lose. Booth reviews started by the replay official don\'t count',
-            'Discard': 'Choose one card from your hand to return to the deck (one-time use)'
+            'Discard': 'Throw away one card you don\'t think will happen. Tap Discard, pick the card, confirm. It goes back into the deck'
         };
         return descriptions[cardName];
     }
@@ -1535,7 +1542,127 @@ class FootballGame {
         };
         document.getElementById('modal-continue-btn').onclick = () => this.closeEndGameModal();
         document.querySelectorAll('.share-invite-btn').forEach(btn => {
-            btn.onclick = () => this.shareInvite();
+            btn.onclick = () => this.showInviteModal();
+        });
+        document.getElementById('host-end-btn').onclick = () => this.showHostMenu();
+    }
+
+    // ---------- Host: 📣 Last Call and 🏁 End, from the top bar ----------
+
+    static LAST_CALL = '📣 Last call! Play your last cards now. The game ends in about 2 minutes.';
+
+    showHostMenu() {
+        if (this.finished || !this.mp.session || !this.mp.session.isHost) return;
+        document.getElementById('host-menu')?.remove();
+        const modal = document.createElement('div');
+        modal.className = 'modal-overlay active';
+        modal.id = 'host-menu';
+        const box = document.createElement('div');
+        box.className = 'modal-content confirm-content';
+        const title = document.createElement('div');
+        title.className = 'modal-title confirm-title';
+        title.textContent = 'Wrap up the game';
+        const text = document.createElement('p');
+        text.className = 'confirm-text';
+        text.textContent = 'Send a last call so everyone can play their final cards, then end the game. ' +
+            'Ending posts every final score in the chat.';
+        const call = document.createElement('button');
+        call.className = 'btn btn-primary';
+        call.textContent = '📣 Send Last Call';
+        call.onclick = async () => {
+            call.disabled = true;
+            if (await this.sendChat(FootballGame.LAST_CALL)) {
+                modal.remove();
+                this.showMessage('📣 Last call sent to everyone.', 'success');
+            } else {
+                call.disabled = false;
+            }
+        };
+        const end = document.createElement('button');
+        end.className = 'btn btn-danger';
+        end.textContent = '🏁 End Game for Everyone';
+        end.onclick = () => { modal.remove(); this.confirmEndGame(); };
+        const cancel = document.createElement('button');
+        cancel.className = 'btn btn-secondary';
+        cancel.textContent = 'Keep Playing';
+        cancel.onclick = () => modal.remove();
+        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+        const buttons = document.createElement('div');
+        buttons.className = 'button-group';
+        buttons.append(call, end, cancel);
+        box.append(title, text, buttons);
+        modal.appendChild(box);
+        document.body.appendChild(modal);
+    }
+
+    // ---------- Invite: QR code to scan, or send the link ----------
+
+    static QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+
+    loadQrLib() {
+        if (window.qrcode) return Promise.resolve(window.qrcode);
+        if (!this.qrLibPromise) {
+            this.qrLibPromise = new Promise((resolve, reject) => {
+                const tag = document.createElement('script');
+                tag.src = FootballGame.QR_LIB;
+                tag.onload = () => window.qrcode ? resolve(window.qrcode) : reject(new Error('QR code library missing'));
+                tag.onerror = () => { this.qrLibPromise = null; reject(new Error('QR code library failed to load')); };
+                document.head.appendChild(tag);
+            });
+        }
+        return this.qrLibPromise;
+    }
+
+    showInviteModal() {
+        const session = this.mp.session;
+        if (!session) return;
+        document.getElementById('invite-modal')?.remove();
+        const url = this.inviteUrl(session.gameCode);
+        const modal = document.createElement('div');
+        modal.className = 'modal-overlay active';
+        modal.id = 'invite-modal';
+        const box = document.createElement('div');
+        box.className = 'modal-content invite-content';
+        const title = document.createElement('div');
+        title.className = 'modal-title';
+        title.textContent = 'Invite Friends';
+        const name = document.createElement('p');
+        name.className = 'invite-game';
+        name.textContent = [this.gameLabel(session), `code ${session.gameCode}`].filter(Boolean).join(' · ');
+        const qr = document.createElement('div');
+        qr.className = 'invite-qr';
+        qr.setAttribute('role', 'img');
+        qr.setAttribute('aria-label', `QR code for the invite link to game ${session.gameCode}`);
+        qr.textContent = 'Loading QR code…';
+        const hint = document.createElement('p');
+        hint.className = 'invite-hint';
+        hint.textContent = 'In the same room? Have them point their phone camera at this code.';
+        const link = document.createElement('p');
+        link.className = 'invite-link';
+        link.textContent = url;
+        const send = document.createElement('button');
+        send.className = 'btn btn-primary';
+        send.textContent = '📨 Send Invite Link';
+        send.onclick = () => this.shareInvite();
+        const close = document.createElement('button');
+        close.className = 'btn btn-secondary';
+        close.textContent = 'Close';
+        close.onclick = () => modal.remove();
+        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+        const buttons = document.createElement('div');
+        buttons.className = 'button-group';
+        buttons.append(send, close);
+        box.append(title, name, qr, hint, link, buttons);
+        modal.appendChild(box);
+        document.body.appendChild(modal);
+        this.loadQrLib().then(make => {
+            const code = make(0, 'M');
+            code.addData(url);
+            code.make();
+            qr.innerHTML = code.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
+        }).catch(() => {
+            qr.remove();
+            hint.textContent = 'Send them the link below.';
         });
     }
     
@@ -1739,47 +1866,76 @@ class FootballGame {
         }
     }
     
+    // Discard: pick one card, then confirm. The picked card goes back into the deck.
     showDiscardModal(discardCardIndex) {
-        const otherCards = this.hand.filter((card, index) => index !== discardCardIndex);
-        
-        if (otherCards.length === 0) {
+        const discardCard = this.hand[discardCardIndex];
+        const others = this.hand.filter((card, index) => index !== discardCardIndex);
+        if (!discardCard || others.length === 0) {
             this.showMessage('No other cards to discard!', 'info');
             return;
         }
-        
+        document.getElementById('discard-modal')?.remove();
+        let chosen = null;
         const modal = document.createElement('div');
         modal.className = 'modal-overlay active';
         modal.id = 'discard-modal';
-        
-        let cardHtml = '<h3>Choose a Card to Discard</h3><div class="discard-cards-grid">';
-        otherCards.forEach(card => {
-            const actualIndex = this.hand.findIndex(c => c.id === card.id);
-            const pointsDisplay = card.points === 0 ? 'Special' : this.ptsLabel(card.points);
-            const rarityIcon = this.getRarityIcon(card.rarity);
-            
-            cardHtml += `
-                <div class="discard-card" onclick="window.game.discardCard(${actualIndex}, ${discardCardIndex})">
-                    <div class="card-header">
-                        <span class="card-name">${card.name}</span>
-                        <span class="card-points">${pointsDisplay}</span>
-                    </div>
-                    <div class="card-description">${card.description}</div>
-                    ${rarityIcon ? `<div class="card-rarity">${rarityIcon}</div>` : ''}
-                </div>
-            `;
+        const box = document.createElement('div');
+        box.className = 'modal-content';
+        const title = document.createElement('h3');
+        title.textContent = '🗑️ Discard a Card';
+        const sub = document.createElement('p');
+        sub.className = 'swap-sub';
+        sub.textContent = 'Pick the card you don\'t think will happen. It goes back into the deck, and this Discard card is used up.';
+        const grid = document.createElement('div');
+        grid.className = 'discard-cards-grid';
+        grid.setAttribute('role', 'radiogroup');
+        const go = document.createElement('button');
+        go.className = 'btn btn-danger';
+        const refresh = () => {
+            go.disabled = !chosen;
+            go.textContent = chosen ? `Discard ${chosen.name}` : 'Pick a card';
+        };
+        others.forEach(card => {
+            const el = document.createElement('div');
+            el.className = 'discard-card swap-pick';
+            el.setAttribute('role', 'radio');
+            el.setAttribute('aria-checked', 'false');
+            el.tabIndex = 0;
+            el.innerHTML = '<div class="card-header"><span class="card-name"></span><span class="card-points"></span></div>';
+            el.querySelector('.card-name').textContent = card.name;
+            el.querySelector('.card-points').textContent = card.points ? this.ptsLabel(card.points) : 'Special';
+            el.onclick = () => {
+                chosen = chosen && chosen.id === card.id ? null : card;
+                grid.querySelectorAll('.swap-pick').forEach(row => {
+                    const on = row === el && Boolean(chosen);
+                    row.classList.toggle('picked', on);
+                    row.setAttribute('aria-checked', String(on));
+                });
+                refresh();
+            };
+            grid.appendChild(el);
         });
-        cardHtml += '</div>';
-        
-        modal.innerHTML = `
-            <div class="modal-content">
-                ${cardHtml}
-                <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
-            </div>
-        `;
-        
+        const cancel = document.createElement('button');
+        cancel.className = 'btn btn-secondary';
+        cancel.textContent = 'Cancel';
+        cancel.onclick = () => modal.remove();
+        go.onclick = () => {
+            if (!chosen) return;
+            const target = this.hand.findIndex(c => c.id === chosen.id);
+            const discardIndex = this.hand.findIndex(c => c.id === discardCard.id);
+            modal.remove();
+            if (target >= 0 && discardIndex >= 0) this.discardCard(target, discardIndex);
+        };
+        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+        refresh();
+        const buttons = document.createElement('div');
+        buttons.className = 'button-group';
+        buttons.append(go, cancel);
+        box.append(title, sub, grid, buttons);
+        modal.appendChild(box);
         document.body.appendChild(modal);
     }
-    
+
     discardCard(cardToDiscardIndex, discardCardIndex) {
         if (cardToDiscardIndex < 0 || cardToDiscardIndex >= this.hand.length) return;
         
@@ -1798,8 +1954,7 @@ class FootballGame {
         this.cards.push(cardToDiscard);
         this.cards = this.shuffleDeck(this.cards);
         
-        // Close modal
-        document.getElementById('discard-modal').remove();
+        document.getElementById('discard-modal')?.remove();
         
         this.idleSince = Date.now();
         this.showMessage(`Discarded ${cardToDiscard.name} back to deck`, 'info');
@@ -2094,6 +2249,8 @@ class FootballGame {
     
     // One-time tips, the first time you hold a card that needs explaining.
     static TIPS = {
+        basics: '🏈 <b>Play a card only after it really happens</b> on the field, never before. ' +
+                '<b>One card per real play:</b> two touchdowns for two Touchdown cards. Wrong card? Tap UNDO.',
         chain: '🛡 <b>Defensive chain:</b> play defensive cards one after another and each scores more: ' +
                '2nd in a row 1.5×, 3rd 2×, up to 3×, plus a bonus every 3rd. ' +
                '<b>Offense cards</b> (Touchdown, Field Goal, First Down, passes, runs) <b>break it</b>. ' +
@@ -2109,6 +2266,7 @@ class FootballGame {
         const box = document.getElementById('coach-tip');
         const has = name => this.hand.some(c => c.name === name);
         const want = this.finished ? null : [
+            ['basics', this.hand.length > 0 && !this.beforeKickoff()],
             ['chain', this.hand.some(c => this.isDefensive(c))],
             ['combo', has('Combo Boost')],
             ['double', has('Double Next')],
@@ -2344,6 +2502,7 @@ class FootballGame {
         const session = this.mp.session;
         const canEnd = !this.finished && (!session || session.isHost);
         document.getElementById('end-game-btn').style.display = canEnd ? '' : 'none';
+        document.getElementById('host-end-btn').style.display = canEnd && session ? '' : 'none';
         document.getElementById('undo-btn').style.display = this.finished ? 'none' : '';
         const note = document.getElementById('host-only-note');
         note.style.display = session && !session.isHost && !this.finished ? 'block' : 'none';

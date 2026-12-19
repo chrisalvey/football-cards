@@ -69,6 +69,8 @@
                 <div id="game-top" class="game-top" style="display: none;">
                     <button type="button" id="games-btn" class="games-btn" aria-label="Back to your games">‹ Games</button>
                     <span id="game-title" class="game-title"></span>
+                    <button type="button" id="host-end-btn" class="host-end-btn" style="display: none;"
+                            aria-label="Last call or end the game">🏁 End</button>
                 </div>
                 <div class="bar-row">
                     <div class="bar-score" aria-label="Your score">
@@ -183,6 +185,8 @@
                 <div class="modal-title" id="rules-title">How to Play</div>
                 <ol class="rules-list">
                     <li><b>Watch the real game.</b> When something on one of your cards happens, tap the card to lift it, then tap it again to play it. Its points go on your score.</li>
+                    <li><b>Play a card only after it really happens</b>, never before. If the play gets called back, undo it.</li>
+                    <li><b>One card per real play.</b> Two of the same card need two real plays: two touchdowns for two Touchdown cards.</li>
                     <li><b>Everyone can play the same moment.</b> If there's a touchdown, everyone holding a Touchdown card can play it, whichever team scored.</li>
                     <li><b>One play can match several cards.</b> An interception returned for a score can be Interception and Pick Six.</li>
                     <li><b>Pro or college, the cards work the same.</b> Coach's Challenge counts the NFL red flag and a college coach asking for a review; booth reviews don't count. Overtime periods count as quarters, and college overtime 2-point plays count as Two-Point Conversions.</li>
@@ -198,11 +202,11 @@
                         <br><b>Offense cards break the chain:</b> Touchdown, Field Goal, First Down, Third Down Conversion, Completed Pass, Running Play, Hail Mary, Two-Point Conversion. Everything else (Punt, Penalty, Timeout, Incomplete Pass, End of Quarter, Coach's Challenge, Safety, action cards) leaves it alone. The 🔗 chip at the top shows your chain.</li>
                     <li><b>Combo Boost:</b> +3, multiplied by your chain: +5 at 1.5×, +6 at 2×, +8 at 2.5×, +9 at 3×. Save it for after 2+ defensive cards. It doesn't break the chain. <b>Draw Cards:</b> take 2 more cards.</li>
                     <li><b>Every 10th card</b> you play adds +5. The 🎯 chip at the top counts down to the next one.</li>
-                    <li><b>Discard:</b> swap a card you can't use back into your deck. It may come back later.</li>
+                    <li><b>Discard:</b> tap it, pick a card you don't think will happen, and confirm. That card goes back into your deck and may come back later.</li>
                 </ul>
                 <h4>The end</h4>
                 <ul class="rules-list">
-                    <li>The host ends the game at the final whistle. After that, no one can play.</li>
+                    <li>The host ends the game at the final whistle with the <b>🏁 End</b> button at the top. <b>📣 Last Call</b> there warns everyone in chat first. After the end, no one can play, and the chat posts everyone's final score.</li>
                     <li><b>Cards left in your hand count against you</b>, by their points. Late in the game, a fresh refill of 7 cards can cost a lot.</li>
                 </ul>
                 <h4>Card rarity</h4>
