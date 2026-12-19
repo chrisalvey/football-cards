@@ -32,7 +32,7 @@ class FootballGame {
         this.hasStarterDiscardCard = false;
         this.swaps = FootballGame.START_SWAPS;
         this.swapsUsed = 0;
-        this.idleSince = Date.now();   // last time this player did something with their cards
+        this.idleSince = null;   // last time this player played a card; null until their first card
         this.finished = false;
         this.version = 0;
         this.cards = this.generateCards();
@@ -109,7 +109,9 @@ class FootballGame {
         this.hasStarterDiscardCard = state.hasStarterDiscardCard;
         // Saves from before Swaps existed start with one, earned from now.
         this.swaps = Number.isInteger(state.swaps) ? state.swaps : FootballGame.START_SWAPS;
-        this.idleSince = Number.isFinite(state.idleSince) ? state.idleSince : Date.now();
+        // Saves from before Swaps existed: the clock runs only if they've played a card.
+        this.idleSince = Number.isFinite(state.idleSince) ? state.idleSince
+            : state.idleSince === null || !state.cardsPlayed ? null : Date.now();
         this.swapsUsed = Number.isInteger(state.swapsUsed) ? state.swapsUsed : 0;
         this.finished = Boolean(state.finished);
         this.hand = state.hand.map(e);
@@ -1351,7 +1353,12 @@ class FootballGame {
     static SWAPS_PER_GAME = 2;
     static SWAP_EARN_MS = 15 * 60 * 1000;
     static SWAP_RULE = 'You get 2 Swaps per game. The 1st is ready from the start. The 2nd unlocks once you go ' +
-        '15 minutes without playing a card (playing a card restarts the clock).';
+        '15 minutes without playing a card. The clock starts at your first card, and each card you play restarts it.';
+
+    // The clock for the 2nd Swap starts at the player's first card, so joining early doesn't count.
+    swapClockRunning() {
+        return Number.isFinite(this.idleSince);
+    }
 
     canEarnSwap() {
         return this.swaps + this.swapsUsed < FootballGame.SWAPS_PER_GAME;
@@ -1360,7 +1367,7 @@ class FootballGame {
     // Runs every 30 seconds and when the screen wakes up.
     tickSwaps() {
         if (!this.mp.session || this.finished) return;
-        if (this.canEarnSwap() && Date.now() - this.idleSince >= FootballGame.SWAP_EARN_MS) {
+        if (this.canEarnSwap() && this.swapClockRunning() && Date.now() - this.idleSince >= FootballGame.SWAP_EARN_MS) {
             this.swaps++;
             this.idleSince = Date.now();
             this.showMessage(`🔄 15 minutes without a play: your 2nd Swap is unlocked! You now have ${this.swaps}.`, 'special');
@@ -1384,6 +1391,9 @@ class FootballGame {
             text = this.swaps === 0 ? 'You\'ve used both Swaps for this game.'
                 : this.swaps === 1 ? '1 Swap ready, your last one this game.'
                 : '2 Swaps ready: that\'s all you get this game.';
+        } else if (!this.swapClockRunning()) {
+            text = (this.swaps ? '1 Swap ready. ' : 'No Swaps right now. ') +
+                'Your 2nd unlocks after 15 min without playing a card. The clock starts when you play your first card.';
         } else {
             const mins = Math.max(1, Math.ceil((FootballGame.SWAP_EARN_MS - (Date.now() - this.idleSince)) / 60000));
             text = (this.swaps ? '1 Swap ready. ' : 'No Swaps right now. ') +
@@ -1481,7 +1491,7 @@ class FootballGame {
 
         this.swaps--;
         this.swapsUsed++;
-        this.idleSince = Date.now();
+        if (this.swapClockRunning()) this.idleSince = Date.now();   // a Swap doesn't start the clock
         this.playHistory = [];   // an undo can't reach back past a swap
         this.liftedId = null;
         this.hideUndoBar();
@@ -1637,7 +1647,7 @@ class FootballGame {
             ['chain', this.hand.some(c => this.isDefensive(c))],
             ['combo', has('Combo Boost')],
             ['double', has('Double Next')],
-            ['swap', Boolean(this.mp.session) && this.swaps > 0 && Date.now() - this.idleSince > 10 * 60 * 1000]
+            ['swap', Boolean(this.mp.session) && this.swaps > 0 && this.swapClockRunning() && Date.now() - this.idleSince > 10 * 60 * 1000]
         ].find(([key, show]) => show && !localStorage.getItem('football_tip_' + key));
         this.tipShown = want ? want[0] : null;
         box.style.display = want ? '' : 'none';

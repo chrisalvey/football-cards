@@ -41,7 +41,8 @@ friends can join with a code and compete on a live leaderboard.
   break it. Punts, penalties, timeouts and other neutral cards don't.
 - **🔄 Swap:** for a hand full of cards that won't come up. Each player gets 2 per
   game: the 1st from the start, the 2nd once they go 15 minutes without playing a
-  card (playing a card restarts the clock). A Swap trades any cards you pick for new
+  card. The clock starts at their first card (so joining early doesn't count) and
+  restarts with each card they play. A Swap trades any cards you pick for new
   ones from the deck, and shows in the feed.
 - **Reactions:** tap anyone's play in the feed to react with 👏 🔥 😂, or 🚩 if you
   don't believe it happened. They get a pop-up.
