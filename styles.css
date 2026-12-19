@@ -803,6 +803,7 @@ body {
 }
 
 .feed-item.legendary,
+.feed-item.feed-winner,
 .feed-item.feed-lead {
     background: rgba(255,215,0,0.16);
     border: 1px solid rgba(255,215,0,0.4);
@@ -1797,4 +1798,13 @@ body.has-tabs.undo-showing .message-container {
 .card.locked {
     opacity: 0.6;
     filter: saturate(0.6);
+}
+
+/* End of game: the winner line and the final scores */
+.feed-item.feed-winner .feed-text {
+    font-weight: 700;
+}
+
+.feed-item.feed-final_score {
+    background: rgba(255,255,255,0.06);
 }

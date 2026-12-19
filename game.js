@@ -953,6 +953,14 @@ class FootballGame {
         return `${n} ${Math.abs(n) === 1 ? 'pt' : 'pts'}`;
     }
 
+    // "🥇", "🥈", "🥉", then "4th", "5th"...
+    static placeLabel(place) {
+        const n = Number(place);
+        if (n >= 1 && n <= 3) return ['🥇', '🥈', '🥉'][n - 1];
+        const suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th';
+        return `${n}${suffix}`;
+    }
+
     formatPoints(n) {
         return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '';
     }
@@ -975,6 +983,12 @@ class FootballGame {
             case 'lead': return `👑 ${mine ? 'You' : ev.player_name} took the lead with ${ev.points}`;
             case 'end_penalty': return `🃏 ${who} lost ${Math.abs(ev.points)} for ${ev.detail} left in hand`;
             case 'game_end': return `🏁 ${mine ? 'You' : ev.player_name} ended the game`;
+            case 'final_score': return `${FootballGame.placeLabel(ev.detail)} ${mine ? 'You' : ev.player_name}: ${this.ptsLabel(ev.points)}`;
+            case 'winner':
+                return Number(ev.detail) > 1
+                    ? `🏆 It's a tie! Congratulations ${ev.player_name}, ${this.ptsLabel(ev.points)} each!`
+                    : mine ? `🏆 Congratulations, you won with ${this.ptsLabel(ev.points)}!`
+                           : `🏆 Congratulations ${ev.player_name}! Winner with ${this.ptsLabel(ev.points)}!`;
             default: return `${who}: ${ev.kind}`;
         }
     }
@@ -982,7 +996,8 @@ class FootballGame {
     // Pop-ups: big plays, undos, chains, joins and lead changes by others; your own lead changes.
     // Small plays (under 5 points, no multiplier) only go in the feed, so a busy drive isn't a wall of pop-ups.
     feedToast(ev, mine) {
-        if (ev.kind === 'end_penalty' || ev.kind === 'game_end') return null;   // the results box covers these
+        if (ev.kind === 'end_penalty' || ev.kind === 'game_end' || ev.kind === 'final_score') return null;   // the results box covers these
+        if (ev.kind === 'winner') return { text: this.describeEvent(ev, mine), type: 'special' };
         if (mine) {
             return ev.kind === 'lead' ? { text: '👑 You took the lead!', type: 'special' } : null;
         }
@@ -1055,7 +1070,7 @@ class FootballGame {
             }
 
             // Tap someone else's play to react.
-            if (ev.player_id !== myId && ev.kind !== 'game_end') {
+            if (ev.player_id !== myId && ev.kind !== 'game_end' && ev.kind !== 'final_score') {
                 li.onclick = () => {
                     this.reactingTo = this.reactingTo === ev.id ? null : ev.id;
                     this.renderFeed();
