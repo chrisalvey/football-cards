@@ -929,6 +929,14 @@ body {
     font-weight: 600;
 }
 
+button.chip {
+    border: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
 .chip.hot {
     background: rgba(255,152,0,0.85);
     color: #fff;

@@ -1025,6 +1025,19 @@ class FootballGame {
         document.querySelectorAll('#tab-bar .tab').forEach(tab => {
             tab.onclick = () => this.showTab(tab.dataset.tab);
         });
+        // The chips in the scoreboard bar explain themselves when tapped.
+        document.getElementById('milestone-chip').onclick = () => {
+            const toGo = 10 - (this.cardsPlayed % 10);
+            this.showMessage(`🎯 Milestone bonus: every 10th card you play adds +5. ` +
+                (toGo === 1 ? 'Your next card gets it!' : `Play ${toGo} more cards to get the next one.`), 'info');
+        };
+        document.getElementById('combo-chip').onclick = () =>
+            this.showMessage(`⚡ Double Next is on: your next scoring card counts ${this.comboMultiplier}×.`, 'info');
+        document.getElementById('chain-chip').onclick = () => {
+            const next = FootballGame.chainMultiplierFor(this.defensiveChain + 1);
+            this.showMessage(`🔗 Defensive chain: ${this.defensiveChain} defensive card${this.defensiveChain === 1 ? '' : 's'} in a row. ` +
+                `Your next 🛡 card scores ${next}×. Offense cards (Touchdown, Field Goal, First Down, passes, runs) end the chain.`, 'info');
+        };
         document.getElementById('card-text-toggle').onclick = () => {
             this.cardTextMode = this.cardTextMode === 'short' ? 'full' : 'short';
             localStorage.setItem('football_card_text', this.cardTextMode);
@@ -1711,7 +1724,8 @@ class FootballGame {
         document.getElementById('score-unit').textContent = Math.abs(this.score) === 1 ? 'pt' : 'pts';
         document.getElementById('cards-played').textContent = this.cardsPlayed;
         document.getElementById('cards-remaining').textContent = this.cards.length;
-        document.getElementById('next-milestone').textContent = `${this.cardsPlayed % 10}/10`;
+        const toGo = 10 - (this.cardsPlayed % 10);
+        document.getElementById('next-milestone').textContent = `+5 in ${toGo} cards`;
         this.updateSwapButton();
         
         this.checkMilestoneApproach();

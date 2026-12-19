@@ -72,9 +72,9 @@
                 <div class="bar-meta">
                     <span><span id="cards-played">0</span> played</span>
                     <span><span id="cards-remaining">0</span> in deck</span>
-                    <span id="milestone-chip" class="chip">🎯 <span id="next-milestone">0/10</span></span>
-                    <span id="combo-chip" class="chip chip-combo" style="display: none;">2× next</span>
-                    <span id="chain-chip" class="chip chip-chain" style="display: none;">🔗 1.5×</span>
+                    <button type="button" id="milestone-chip" class="chip" aria-label="Milestone bonus. Tap for details.">🎯 <span id="next-milestone">+5 in 10 cards</span></button>
+                    <button type="button" id="combo-chip" class="chip chip-combo" style="display: none;">2× next</button>
+                    <button type="button" id="chain-chip" class="chip chip-chain" style="display: none;">🔗 1.5×</button>
                     <span id="sync-status" class="sync-status"></span>
                 </div>
                 <button type="button" id="ticker" class="ticker" style="display: none;"
@@ -171,7 +171,7 @@
                     <li><b>Defensive chain 🔗:</b> play 🛡 defensive cards (Sack, Interception, Fumble Recovery, Blocked Kick, Pick Six, Red Zone Stop) one after another. The 2nd in a row scores 1.5×, the 3rd 2×, the 4th 2.5×, then 3×. Every 3rd in a row adds a bonus (+6, +12…).
                         <br><b>Offense cards break the chain:</b> Touchdown, Field Goal, First Down, Third Down Conversion, Completed Pass, Running Play, Hail Mary, Two-Point Conversion. Everything else (Punt, Penalty, Timeout, Incomplete Pass, End of Quarter, Coach's Challenge, Safety, action cards) leaves it alone. The 🔗 chip at the top shows your chain.</li>
                     <li><b>Combo Boost:</b> +3, multiplied by your chain: +5 at 1.5×, +6 at 2×, +8 at 2.5×, +9 at 3×. Save it for after 2+ defensive cards. It doesn't break the chain. <b>Draw Cards:</b> take 2 more cards.</li>
-                    <li><b>Every 10th card</b> you play adds +5.</li>
+                    <li><b>Every 10th card</b> you play adds +5. The 🎯 chip at the top counts down to the next one.</li>
                     <li><b>Discard:</b> swap a card you can't use back into your deck. It may come back later.</li>
                 </ul>
                 <h4>The end</h4>
