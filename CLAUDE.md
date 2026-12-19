@@ -1,0 +1,8 @@
+# Working on Football Cards
+
+- **Always finish by merging and deploying.** When a change is done and tested, merge it
+  into `main` and push, so it goes live on GitHub Pages (https://chrisalvey.github.io/football-cards/).
+  Don't open pull requests or ask the owner to merge: they don't use pull requests.
+- If a change needs a database change, add the file to `supabase/migrations/` and apply it to
+  the live Supabase project (football-cards) as part of deploying.
+- After deploying, check the live site serves the new code.
