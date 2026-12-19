@@ -230,13 +230,19 @@ class Multiplayer {
         const kicked = new Date(now - 10 * 3600 * 1000).toISOString();
         const { data, error } = await this.client
             .from('games')
-            .select('code, name, created_at, kickoff_at')
+            .select('code, name, created_at, kickoff_at, players!players_game_id_fkey(count)')
             .eq('status', 'active')
             .or(`kickoff_at.gte.${kicked},and(kickoff_at.is.null,created_at.gte.${opened})`)
             .order('created_at', { ascending: false })
             .limit(50);
         if (error) throw new Error(error.message);
-        return data;
+        return data.map(Multiplayer.withPlayerCount);
+    }
+
+    // PostgREST gives the count as players: [{ count }]; flatten it to playerCount.
+    static withPlayerCount(g) {
+        const { players, ...rest } = g;
+        return { ...rest, playerCount: players && players[0] ? players[0].count : undefined };
     }
 
     // Name and status of particular games: { code, name, status }.
@@ -244,10 +250,10 @@ class Multiplayer {
         if (!codes.length) return [];
         const { data, error } = await this.client
             .from('games')
-            .select('code, name, status, kickoff_at')
+            .select('code, name, status, kickoff_at, players!players_game_id_fkey(count)')
             .in('code', codes);
         if (error) throw new Error(error.message);
-        return data;
+        return data.map(Multiplayer.withPlayerCount);
     }
 
     // Current scores of particular players: { id, score }.

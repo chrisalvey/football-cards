@@ -1245,7 +1245,8 @@ class FootballGame {
             const meta = document.createElement('div');
             meta.className = 'game-row-meta';
             const score = scoreById[s.playerId];
-            meta.textContent = [s.gameCode, FootballGame.kickoffStatus(byCode[s.gameCode] ? byCode[s.gameCode].kickoff_at : s.kickoffAt, over), `as ${s.playerName}`,
+            meta.textContent = [s.gameCode, FootballGame.kickoffStatus(byCode[s.gameCode] ? byCode[s.gameCode].kickoff_at : s.kickoffAt, over),
+                byCode[s.gameCode] ? this.playerCountLabel(byCode[s.gameCode].playerCount) : null, `as ${s.playerName}`,
                 s.isHost ? 'host' : null, score !== undefined ? this.ptsLabel(score) : null].filter(Boolean).join(' · ');
             info.append(title, meta);
             const open = document.createElement('button');
@@ -1264,6 +1265,12 @@ class FootballGame {
         });
     }
 
+    // "👥 3 players" for the games lists; nothing if the count isn't known.
+    playerCountLabel(n) {
+        if (!Number.isFinite(n)) return null;
+        return n === 0 ? '👥 no players yet' : `👥 ${n} player${n === 1 ? '' : 's'}`;
+    }
+
     renderLiveGames(games) {
         const panel = document.getElementById('live-games-panel');
         const list = document.getElementById('live-games-list');
@@ -1272,7 +1279,7 @@ class FootballGame {
         // Live games first, then upcoming ones by kickoff.
         const kick = g => FootballGame.kickoffMs(g.kickoff_at) || 0;
         const upcoming = g => kick(g) > Date.now();
-        [...games].sort((a, b) => upcoming(a) - upcoming(b) || (upcoming(a) ? kick(a) - kick(b) : 0)).slice(0, 12).forEach(g => {
+        [...games].sort((a, b) => upcoming(a) - upcoming(b) || (upcoming(a) ? kick(a) - kick(b) : 0)).slice(0, 20).forEach(g => {
             const row = document.createElement('div');
             row.className = 'game-row';
             const info = document.createElement('div');
@@ -1282,7 +1289,7 @@ class FootballGame {
             title.textContent = this.cleanName(g.name) || `Game ${g.code}`;
             const meta = document.createElement('div');
             meta.className = 'game-row-meta';
-            meta.textContent = `${FootballGame.kickoffStatus(g.kickoff_at)} · code ${g.code}`;
+            meta.textContent = [FootballGame.kickoffStatus(g.kickoff_at), this.playerCountLabel(g.playerCount), `code ${g.code}`].filter(Boolean).join(' · ');
             info.append(title, meta);
             const join = document.createElement('button');
             join.type = 'button';
