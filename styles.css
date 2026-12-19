@@ -1615,3 +1615,13 @@ body.has-tabs.undo-showing .message-container {
 .chat-form .btn {
     margin: 0;
 }
+
+.link-btn {
+    border: none;
+    background: none;
+    color: #81D4FA;
+    font: inherit;
+    text-decoration: underline;
+    padding: 0;
+    cursor: pointer;
+}

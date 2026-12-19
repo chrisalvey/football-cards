@@ -1347,6 +1347,8 @@ class FootballGame {
     static START_SWAPS = 1;
     static MAX_SWAPS = 2;
     static SWAP_EARN_MS = 15 * 60 * 1000;
+    static SWAP_RULE = 'You start with 1 Swap. Every 15 minutes you go without playing a card earns you another ' +
+        '(playing a card restarts the clock). You can hold 2 at a time, and there\'s no limit per game.';
 
     // Runs every 30 seconds and when the screen wakes up.
     tickSwaps() {
@@ -1354,7 +1356,7 @@ class FootballGame {
         if (this.swaps < FootballGame.MAX_SWAPS && Date.now() - this.idleSince >= FootballGame.SWAP_EARN_MS) {
             this.swaps++;
             this.idleSince = Date.now();
-            this.showMessage('🔄 Quiet hand? You earned a Swap: trade in cards you can\'t play.', 'special');
+            this.showMessage(`🔄 15 minutes without a play: you earned a Swap! You now have ${this.swaps}.`, 'special');
             this.persist();
         }
         this.updateSwapButton();
@@ -1370,14 +1372,21 @@ class FootballGame {
         if (!show) return;
         btn.disabled = this.swaps < 1 || this.hand.length === 0;
         btn.textContent = `🔄 Swap${this.swaps ? ` (${this.swaps})` : ''}`;
+        let text;
         if (this.swaps >= FootballGame.MAX_SWAPS) {
-            note.textContent = `${this.swaps} Swaps ready: trade in cards that won't come up.`;
+            text = `${this.swaps} Swaps ready, the most you can hold. Use one and you can earn it back.`;
         } else {
             const mins = Math.max(1, Math.ceil((FootballGame.SWAP_EARN_MS - (Date.now() - this.idleSince)) / 60000));
-            note.textContent = this.swaps
-                ? `1 Swap ready. Another after ${mins} min without a play.`
-                : `Next Swap after ${mins} min without a play.`;
+            text = (this.swaps ? '1 Swap ready. ' : 'No Swaps right now. ') +
+                `Go 15 min without playing a card to earn ${this.swaps ? 'another' : 'one'}: ${mins} min to go.`;
         }
+        note.innerHTML = '';
+        const how = document.createElement('button');
+        how.type = 'button';
+        how.className = 'link-btn';
+        how.textContent = 'How Swaps work';
+        how.onclick = () => this.showMessage('🔄 ' + FootballGame.SWAP_RULE, 'info');
+        note.append(text + ' ', how);
     }
 
     showSwapModal() {
@@ -1392,7 +1401,8 @@ class FootballGame {
         title.textContent = '🔄 Swap Cards';
         const sub = document.createElement('p');
         sub.className = 'swap-sub';
-        sub.textContent = 'Pick the cards you want to trade in. They go back into the deck and you get the same number of new cards. Uses 1 Swap.';
+        sub.textContent = 'Pick the cards you want to trade in. They go back into the deck and you get the same number of new cards. ' +
+            (this.swaps === 1 ? 'Uses your only Swap.' : `Uses 1 of your ${this.swaps} Swaps.`);
         const grid = document.createElement('div');
         grid.className = 'discard-cards-grid';
         const go = document.createElement('button');
@@ -1467,7 +1477,8 @@ class FootballGame {
         this.hideUndoBar();
         const n = out.length;
         this.showMessage(`🔄 Swapped ${n} card${n === 1 ? '' : 's'}. ` +
-            `New: ${fresh.map(c => c.name).join(', ') || 'none (deck is empty)'}`, 'success');
+            `New: ${fresh.map(c => c.name).join(', ') || 'none (deck is empty)'}. ` +
+            (this.swaps ? `You have ${this.swaps} Swap left.` : 'No Swaps left: go 15 min without playing a card to earn one.'), 'success');
         this.queueEvent('swap', null, 0, `${n} card${n === 1 ? '' : 's'}`);
         this.displayHand();
         this.updateDisplay();
@@ -1604,7 +1615,7 @@ class FootballGame {
                'Hold it until you\'ve played 2+ defensive cards in a row. It doesn\'t break the chain.',
         double: '⚡ <b>Double Next:</b> your next scoring card counts 2×. Play it just before a big one, like a Touchdown.',
         swap: '🔄 <b>Swap:</b> stuck with cards that won\'t come up? Tap Swap to trade any of them for new cards. ' +
-              'You start with 1 and earn another every 15 minutes you go without playing.'
+              FootballGame.SWAP_RULE
     };
 
     updateCoachTip() {
