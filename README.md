@@ -39,10 +39,10 @@ friends can join with a code and compete on a live leaderboard.
 - **Defensive chain:** only offense cards (Touchdown, Field Goal, First Down, Third
   Down Conversion, Completed Pass, Running Play, Hail Mary, Two-Point Conversion)
   break it. Punts, penalties, timeouts and other neutral cards don't.
-- **🔄 Swap:** for a hand full of cards that won't come up. Everyone starts with 1
-  Swap. Every 15 minutes a player goes without playing a card earns another (playing
-  a card restarts the clock). Players hold 2 at most, with no limit per game. A Swap
-  trades any cards you pick for new ones from the deck, and shows in the feed.
+- **🔄 Swap:** for a hand full of cards that won't come up. Each player gets 2 per
+  game: the 1st from the start, the 2nd once they go 15 minutes without playing a
+  card (playing a card restarts the clock). A Swap trades any cards you pick for new
+  ones from the deck, and shows in the feed.
 - **Reactions:** tap anyone's play in the feed to react with 👏 🔥 😂, or 🚩 if you
   don't believe it happened. They get a pop-up.
 - **Ending:** only the host sees **End Game**. After an "are you sure?" check it

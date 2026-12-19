@@ -31,6 +31,7 @@ class FootballGame {
         this.discardPile = [];
         this.hasStarterDiscardCard = false;
         this.swaps = FootballGame.START_SWAPS;
+        this.swapsUsed = 0;
         this.idleSince = Date.now();   // last time this player did something with their cards
         this.finished = false;
         this.version = 0;
@@ -86,6 +87,7 @@ class FootballGame {
             defensiveChain: this.defensiveChain,
             hasStarterDiscardCard: this.hasStarterDiscardCard,
             swaps: this.swaps,
+            swapsUsed: this.swapsUsed,
             idleSince: this.idleSince,
             finished: this.finished,
             hand: this.hand.map(c),
@@ -108,6 +110,7 @@ class FootballGame {
         // Saves from before Swaps existed start with one, earned from now.
         this.swaps = Number.isInteger(state.swaps) ? state.swaps : FootballGame.START_SWAPS;
         this.idleSince = Number.isFinite(state.idleSince) ? state.idleSince : Date.now();
+        this.swapsUsed = Number.isInteger(state.swapsUsed) ? state.swapsUsed : 0;
         this.finished = Boolean(state.finished);
         this.hand = state.hand.map(e);
         this.cards = state.cards.map(e);
@@ -1341,22 +1344,26 @@ class FootballGame {
     }
     
     // ---------- 🔄 Swaps: a way out of a hand that won't play ----------
-    // Everyone starts with one. Going 15 minutes without playing a card earns another (2 at most).
+    // 2 per game: one from the start, the second after 15 minutes without playing a card.
     // A Swap sends any cards you pick back into the deck and deals you that many new ones.
 
     static START_SWAPS = 1;
-    static MAX_SWAPS = 2;
+    static SWAPS_PER_GAME = 2;
     static SWAP_EARN_MS = 15 * 60 * 1000;
-    static SWAP_RULE = 'You start with 1 Swap. Every 15 minutes you go without playing a card earns you another ' +
-        '(playing a card restarts the clock). You can hold 2 at a time, and there\'s no limit per game.';
+    static SWAP_RULE = 'You get 2 Swaps per game. The 1st is ready from the start. The 2nd unlocks once you go ' +
+        '15 minutes without playing a card (playing a card restarts the clock).';
+
+    canEarnSwap() {
+        return this.swaps + this.swapsUsed < FootballGame.SWAPS_PER_GAME;
+    }
 
     // Runs every 30 seconds and when the screen wakes up.
     tickSwaps() {
         if (!this.mp.session || this.finished) return;
-        if (this.swaps < FootballGame.MAX_SWAPS && Date.now() - this.idleSince >= FootballGame.SWAP_EARN_MS) {
+        if (this.canEarnSwap() && Date.now() - this.idleSince >= FootballGame.SWAP_EARN_MS) {
             this.swaps++;
             this.idleSince = Date.now();
-            this.showMessage(`🔄 15 minutes without a play: you earned a Swap! You now have ${this.swaps}.`, 'special');
+            this.showMessage(`🔄 15 minutes without a play: your 2nd Swap is unlocked! You now have ${this.swaps}.`, 'special');
             this.persist();
         }
         this.updateSwapButton();
@@ -1373,12 +1380,14 @@ class FootballGame {
         btn.disabled = this.swaps < 1 || this.hand.length === 0;
         btn.textContent = `🔄 Swap${this.swaps ? ` (${this.swaps})` : ''}`;
         let text;
-        if (this.swaps >= FootballGame.MAX_SWAPS) {
-            text = `${this.swaps} Swaps ready, the most you can hold. Use one and you can earn it back.`;
+        if (!this.canEarnSwap()) {
+            text = this.swaps === 0 ? 'You\'ve used both Swaps for this game.'
+                : this.swaps === 1 ? '1 Swap ready, your last one this game.'
+                : '2 Swaps ready: that\'s all you get this game.';
         } else {
             const mins = Math.max(1, Math.ceil((FootballGame.SWAP_EARN_MS - (Date.now() - this.idleSince)) / 60000));
             text = (this.swaps ? '1 Swap ready. ' : 'No Swaps right now. ') +
-                `Go 15 min without playing a card to earn ${this.swaps ? 'another' : 'one'}: ${mins} min to go.`;
+                `Your 2nd unlocks after 15 min without playing a card: ${mins} min to go.`;
         }
         note.innerHTML = '';
         const how = document.createElement('button');
@@ -1471,6 +1480,7 @@ class FootballGame {
         this.cards = this.shuffleDeck(this.cards.concat(out));
 
         this.swaps--;
+        this.swapsUsed++;
         this.idleSince = Date.now();
         this.playHistory = [];   // an undo can't reach back past a swap
         this.liftedId = null;
@@ -1478,7 +1488,9 @@ class FootballGame {
         const n = out.length;
         this.showMessage(`🔄 Swapped ${n} card${n === 1 ? '' : 's'}. ` +
             `New: ${fresh.map(c => c.name).join(', ') || 'none (deck is empty)'}. ` +
-            (this.swaps ? `You have ${this.swaps} Swap left.` : 'No Swaps left: go 15 min without playing a card to earn one.'), 'success');
+            (this.swaps ? `You have ${this.swaps} Swap left.`
+                : this.canEarnSwap() ? 'Your 2nd Swap unlocks after 15 min without playing a card.'
+                : 'That was your last Swap this game.'), 'success');
         this.queueEvent('swap', null, 0, `${n} card${n === 1 ? '' : 's'}`);
         this.displayHand();
         this.updateDisplay();
