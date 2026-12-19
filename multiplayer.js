@@ -108,6 +108,17 @@ class Multiplayer {
         });
     }
 
+    // Posts a chat message to this game's feed; returns its feed event id.
+    async sendChat(body) {
+        const id = await this.rpc('send_chat', {
+            p_player_id: this.session.playerId,
+            p_token: this.session.token,
+            p_body: body
+        });
+        if (!id) throw new Error('This browser is no longer signed in to the game. Re-join with the same name.');
+        return id;
+    }
+
     async fetchReactions() {
         const { data, error } = await this.client
             .from('event_reactions')
@@ -119,7 +130,7 @@ class Multiplayer {
     }
 
     // The most recent feed events, oldest first.
-    async fetchEvents(limit = 40) {
+    async fetchEvents(limit = 100) {
         const { data, error } = await this.client
             .from('game_events')
             .select('id, player_id, player_name, kind, card, points, detail, created_at')

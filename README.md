@@ -28,6 +28,20 @@ friends can join with a code and compete on a live leaderboard.
   the leader, the game code, and a live ticker of the latest play). Bottom tabs
   switch between 🃏 Cards, 🏆 Board and 📣 Feed; the Feed tab shows how many plays
   you haven't seen. **Text: Short/Full** collapses card descriptions to one line.
+- **Chat:** the 💬 Feed & Chat tab has a message box and quick messages
+  ("🔥 Let's go!", "🚩 That didn't happen"…). Messages sit in the feed next to the
+  plays, pop up for players on other tabs, and can get reactions too. Up to 200
+  characters, at most 5 every 10 seconds. Chat stays open after the game ends.
+- **Lift a card to see what it scores:** the hint shows the points with Double Next,
+  chain and milestone bonuses, and warns when a card would break your 🔗 chain.
+  Defensive cards are tagged 🛡, and one-time tips explain the chain, Combo Boost,
+  Double Next and Swaps the first time you hold one.
+- **Defensive chain:** only offense cards (Touchdown, Field Goal, First Down, Third
+  Down Conversion, Completed Pass, Running Play, Hail Mary, Two-Point Conversion)
+  break it. Punts, penalties, timeouts and other neutral cards don't.
+- **🔄 Swap:** for a hand full of cards that won't come up. Everyone starts with 1
+  Swap and earns another after 15 minutes without playing a card (2 at most). A
+  Swap trades any cards you pick for new ones from the deck, and shows in the feed.
 - **Reactions:** tap anyone's play in the feed to react with 👏 🔥 😂, or 🚩 if you
   don't believe it happened. They get a pop-up.
 - **Ending:** only the host sees **End Game**. After an "are you sure?" check it

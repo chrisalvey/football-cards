@@ -1414,3 +1414,196 @@ body.has-tabs.undo-showing .message-container {
     justify-content: space-around;
     font-size: 0.92em;
 }
+
+/* ---------- Card tags: defense, chain, combo ---------- */
+.card.defense {
+    border-left: 4px solid #4FC3F7;
+}
+
+.card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 4px 0 2px;
+}
+
+.card-tag {
+    font-size: 0.72em;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    line-height: 1.5;
+}
+
+.tag-defense {
+    background: rgba(79,195,247,0.18);
+    color: #81D4FA;
+}
+
+.tag-chain {
+    background: #4FC3F7;
+    color: #0d2a4a;
+}
+
+.tag-break {
+    background: rgba(255,152,0,0.2);
+    color: #FFB74D;
+}
+
+.tag-combo {
+    background: #FFD54F;
+    color: #1e3c72;
+}
+
+.hint-notes {
+    font-size: 0.8em;
+    font-weight: 600;
+    margin-top: 3px;
+}
+
+/* ---------- One-time tips ---------- */
+.coach-tip {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    text-align: left;
+    background: rgba(79,195,247,0.14);
+    border: 1px solid rgba(79,195,247,0.5);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    font-size: 0.88em;
+    line-height: 1.4;
+}
+
+.coach-tip span {
+    flex: 1 1 auto;
+}
+
+.coach-tip .mini-toggle {
+    flex: 0 0 auto;
+}
+
+/* ---------- 🔄 Swap ---------- */
+.btn-swap {
+    background: linear-gradient(45deg, #26A69A, #00897B);
+    color: white;
+    box-shadow: 0 4px 15px rgba(38,166,154,0.4);
+}
+
+.btn-swap:disabled {
+    opacity: 0.45;
+    box-shadow: none;
+    cursor: default;
+}
+
+.swap-note {
+    text-align: center;
+    margin: -20px 0 4px;
+    font-size: 0.8em;
+}
+
+.swap-sub {
+    font-size: 0.9em;
+    opacity: 0.85;
+    margin: 6px 0 0;
+}
+
+.swap-pick {
+    padding: 10px 14px;
+}
+
+.swap-pick.picked {
+    border-color: #26A69A;
+    background: rgba(38,166,154,0.3);
+}
+
+.swap-pick.picked .card-name::before {
+    content: '✓ ';
+}
+
+.btn:disabled {
+    cursor: default;
+}
+
+/* ---------- Chat (in the feed) ---------- */
+.chat-form {
+    display: flex;
+    gap: 8px;
+    margin: 10px 0 8px;
+}
+
+.chat-form input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    font: inherit;
+    font-size: 16px;   /* stops iPhone zooming in */
+}
+
+.chat-form input::placeholder {
+    color: rgba(255,255,255,0.6);
+}
+
+.chat-form .btn {
+    flex: 0 0 auto;
+    padding: 10px 16px;
+    width: auto;
+}
+
+.quick-chats {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    margin-bottom: 6px;
+}
+
+.quick-chat {
+    flex: 0 0 auto;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font: inherit;
+    font-size: 0.82em;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.feed-item.feed-chat {
+    background: rgba(79,195,247,0.12);
+    border-left: 3px solid #4FC3F7;
+}
+
+.feed-item.feed-chat.me {
+    background: rgba(76,175,80,0.18);
+    border-left-color: #4CAF50;
+}
+
+.feed-item.feed-chat .feed-text {
+    word-break: break-word;
+}
+
+.chat-name {
+    color: #81D4FA;
+}
+
+.feed-item.me .chat-name {
+    color: #A5D6A7;
+}
+
+.message-chat {
+    background: rgba(2,119,189,0.95);
+    border: 1px solid #4FC3F7;
+    text-align: left;
+}
+
+.chat-form .btn {
+    margin: 0;
+}

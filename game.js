@@ -30,6 +30,8 @@ class FootballGame {
         this.playHistory = [];
         this.discardPile = [];
         this.hasStarterDiscardCard = false;
+        this.swaps = FootballGame.START_SWAPS;
+        this.idleSince = Date.now();   // last time this player did something with their cards
         this.finished = false;
         this.version = 0;
         this.cards = this.generateCards();
@@ -79,6 +81,8 @@ class FootballGame {
             cardsPlayed: this.cardsPlayed,
             defensiveChain: this.defensiveChain,
             hasStarterDiscardCard: this.hasStarterDiscardCard,
+            swaps: this.swaps,
+            idleSince: this.idleSince,
             finished: this.finished,
             hand: this.hand.map(c),
             cards: this.cards.map(c),
@@ -97,6 +101,9 @@ class FootballGame {
         this.cardsPlayed = state.cardsPlayed;
         this.defensiveChain = state.defensiveChain;
         this.hasStarterDiscardCard = state.hasStarterDiscardCard;
+        // Saves from before Swaps existed start with one, earned from now.
+        this.swaps = Number.isInteger(state.swaps) ? state.swaps : FootballGame.START_SWAPS;
+        this.idleSince = Number.isFinite(state.idleSince) ? state.idleSince : Date.now();
         this.finished = Boolean(state.finished);
         this.hand = state.hand.map(e);
         this.cards = state.cards.map(e);
@@ -257,6 +264,7 @@ class FootballGame {
                 await this.finishMultiplayerGame();   // does nothing unless the host ended it meanwhile
             }
             if (!this.mp.session) return;
+            this.tickSwaps();
             // The live connection may have died while asleep: start a fresh one.
             this.subscribeLive();
             if (this.syncFailed || this.pendingEvents.length) this.syncToServer();
@@ -477,7 +485,7 @@ class FootballGame {
         if (this.feedIds.has(ev.id)) return false;
         this.feedIds.add(ev.id);
         this.feedEvents.push(ev);
-        if (this.feedEvents.length > 60) this.feedEvents.shift();
+        if (this.feedEvents.length > 150) this.feedEvents.shift();
         return true;
     }
 
@@ -557,7 +565,8 @@ class FootballGame {
         if (!ev || ev.player_id !== myId || r.player_id === myId) return;
         const what = ev.card ? `your ${ev.card}` : {
             lead: 'your lead', chain: 'your chain bonus', milestone: 'your milestone',
-            join: 'you joining', undo: 'your undo', discard: 'your discard', end_penalty: 'your penalty'
+            join: 'you joining', undo: 'your undo', discard: 'your discard', end_penalty: 'your penalty',
+            chat: 'your message', swap: 'your swap'
         }[ev.kind] || 'your play';
         const text = {
             '👏': `👏 ${r.player_name} applauds ${what}`,
@@ -567,6 +576,30 @@ class FootballGame {
         }[r.emoji];
         this.showMessage(text, r.emoji === '🚩' ? 'info' : 'success');
         if (navigator.vibrate) navigator.vibrate(r.emoji === '🚩' ? [30, 60, 30] : 30);
+    }
+
+    async sendChat(text) {
+        const body = String(text || '').trim();
+        if (!body || !this.mp.session) return;
+        const input = document.getElementById('chat-input');
+        const send = document.getElementById('chat-send');
+        send.disabled = true;
+        try {
+            const id = await this.mp.sendChat(body);
+            if (input.value.trim() === body) input.value = '';
+            // Show it now; the live update for the same id is then ignored.
+            if (id && this.addFeedEvent({
+                id, player_id: this.mp.session.playerId, player_name: this.mp.session.playerName,
+                kind: 'chat', card: null, points: 0, detail: body.slice(0, 200), created_at: new Date().toISOString()
+            })) {
+                this.renderFeed();
+                this.updateTicker(false);
+            }
+        } catch (err) {
+            this.showMessage(err.message, 'info');
+        } finally {
+            send.disabled = false;
+        }
     }
 
     async sendReaction(eventId, emoji) {
@@ -601,6 +634,8 @@ class FootballGame {
             case 'play': return `${who} played ${icon}${ev.card}${pts ? ' ' + pts : ''}${detail}`;
             case 'undo': return `↶ ${who} undid ${ev.card}${pts ? ' ' + pts : ''}`;
             case 'discard': return `🗑️ ${who} discarded ${ev.card}`;
+            case 'swap': return `🔄 ${who} swapped ${ev.detail}`;
+            case 'chat': return `💬 ${who}: ${ev.detail}`;
             case 'milestone': return `🎯 ${who} hit ${ev.detail} ${pts}`;
             case 'chain': return `🔗 ${who}: ${ev.detail} ${pts}`;
             case 'lead': return `👑 ${mine ? 'You' : ev.player_name} took the lead with ${ev.points}`;
@@ -619,6 +654,8 @@ class FootballGame {
         }
         const text = this.describeEvent(ev, false);
         switch (ev.kind) {
+            case 'chat':
+                return this.activeTab === 'feed' ? null : { text, type: 'chat' };
             case 'lead':
             case 'chain':
                 return { text, type: 'special' };
@@ -641,7 +678,7 @@ class FootballGame {
         if (!this.feedEvents.length) {
             const empty = document.createElement('li');
             empty.className = 'feed-empty';
-            empty.textContent = 'Plays will show up here as they happen.';
+            empty.textContent = 'Plays and chat will show up here as they happen.';
             list.appendChild(empty);
             return;
         }
@@ -657,7 +694,14 @@ class FootballGame {
             time.textContent = new Date(ev.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
             const text = document.createElement('span');
             text.className = 'feed-text';
-            text.textContent = this.describeEvent(ev, ev.player_id === myId);
+            if (ev.kind === 'chat') {
+                const name = document.createElement('b');
+                name.className = 'chat-name';
+                name.textContent = ev.player_id === myId ? 'You' : ev.player_name;
+                text.append('💬 ', name, ' ' + ev.detail);
+            } else {
+                text.textContent = this.describeEvent(ev, ev.player_id === myId);
+            }
             li.append(time, text);
 
             const reactions = this.reactions.get(ev.id) || [];
@@ -873,8 +917,8 @@ class FootballGame {
         const descriptions = {
             'Touchdown': 'Player scores in the end zone',
             'Field Goal': 'Any successful kick through uprights - field goals during play or extra points after touchdowns',
-            'Interception': 'Defense catches offensive pass - consecutive defensive plays increase point multipliers',
-            'Sack': 'QB tackled behind line of scrimmage for a loss - consecutive defensive plays increase point multipliers',
+            'Interception': 'Defense catches offensive pass',
+            'Sack': 'QB tackled behind line of scrimmage for a loss',
             'Safety': 'Offensive player tackled in own end zone or intentional grounding in end zone',
             'Penalty': 'Referee throws penalty flag',
             'First Down': 'Offensive team earns first down through yardage gained or penalty (excludes possession changes)',
@@ -884,15 +928,15 @@ class FootballGame {
             'Incomplete Pass': 'Pass attempt falls incomplete - not caught by intended receiver',
             'Timeout': 'Team or referee stops the game clock (includes injury timeouts)',
             'Third Down Conversion': 'Team successfully gets first down on 3rd down attempt',
-            'Double Next': 'Play this card then your next event card will score 2x points',
+            'Double Next': 'Play this card, then your next scoring card scores 2x points',
             'Draw Cards': 'Add 2 cards to your hand (up to 10 card limit)',
-            'Combo Boost': 'Gain 3 points immediately - if you have a defensive chain active, these points are multiplied by your current chain bonus',
-            'Fumble Recovery': 'Opposing team recovers a fumble, resulting in change of possession (includes muffed punts - excludes same team recovering own fumble) - consecutive defensive plays increase point multipliers',
-            'Pick Six': 'Interception returned for touchdown - consecutive defensive plays increase point multipliers',
+            'Combo Boost': '+3 points, times your defensive chain: +5 at 1.5x, +6 at 2x, +8 at 2.5x, +9 at 3x. Play it right after 2+ defensive cards. Doesn\'t break the chain',
+            'Fumble Recovery': 'Opposing team recovers a fumble, resulting in change of possession (includes muffed punts - excludes same team recovering own fumble)',
+            'Pick Six': 'Interception returned for touchdown',
             'Hail Mary': 'Long touchdown pass (40+ yards)',
-            'Blocked Kick': 'Defense blocks field goal attempt, extra point, or punt - consecutive defensive plays increase point multipliers',
+            'Blocked Kick': 'Defense blocks field goal attempt, extra point, or punt',
             'Two-Point Conversion': 'Team attempts 2-point conversion',
-            'Red Zone Stop': 'Offense fails to get any score in the red zone - including at end of half/game. Consecutive defensive plays increase point multipliers',
+            'Red Zone Stop': 'Offense fails to get any score in the red zone - including at end of half/game',
             'End of Quarter': 'Quarter ends (1st, 2nd, 3rd quarter, or end of game)',
             'Challenge Flag': 'Coach throws challenge flag to dispute referee call (12 points regardless of outcome)',
             'Discard': 'Choose one card from your hand to return to the deck (one-time use)'
@@ -993,6 +1037,19 @@ class FootballGame {
             if (e.key === 'Escape') document.getElementById('rules-modal').classList.remove('active');
         });
         document.getElementById('undo-btn').onclick = () => this.undoLastPlay();
+        document.getElementById('swap-btn').onclick = () => this.showSwapModal();
+        setInterval(() => this.tickSwaps(), 30000);
+        document.getElementById('chat-form').onsubmit = (e) => {
+            e.preventDefault();
+            this.sendChat(document.getElementById('chat-input').value);
+        };
+        document.querySelectorAll('.quick-chat').forEach(btn => {
+            btn.onclick = () => this.sendChat(btn.textContent);
+        });
+        document.getElementById('coach-tip-ok').onclick = () => {
+            localStorage.setItem('football_tip_' + this.tipShown, '1');
+            this.displayHand();
+        };
         document.getElementById('modal-continue-btn').onclick = () => this.closeEndGameModal();
         document.querySelectorAll('.share-invite-btn').forEach(btn => {
             btn.onclick = () => this.shareInvite();
@@ -1020,6 +1077,7 @@ class FootballGame {
         
         const handBefore = new Set(this.hand.map(c => c.id));
         const scoreBefore = this.score;
+        this.idleSince = Date.now();
         this.saveToHistory(card, cardIndex);
         this.hand.splice(cardIndex, 1);
         this.cardsPlayed++;
@@ -1046,43 +1104,83 @@ class FootballGame {
         this.persist();
     }
     
-    processCard(card) {
-        // Handle defensive chain. Combo Boost uses the active chain without breaking it.
+    // Offense cards break a defensive chain. Everything else (Punt, Penalty, Timeout,
+    // Incomplete Pass, End of Quarter, Challenge Flag, Safety, action cards) leaves it alone.
+    static OFFENSE = new Set(['Touchdown', 'Field Goal', 'First Down', 'Running Play', 'Completed Pass',
+                              'Third Down Conversion', 'Hail Mary', 'Two-Point Conversion']);
+
+    isDefensive(card) {
+        return card.category === 'defensive' || card.type === 'defensive';
+    }
+
+    breaksChain(card) {
+        return FootballGame.OFFENSE.has(card.name);
+    }
+
+    static chainMultiplierFor(chain) {
+        return chain >= 2 ? Math.min(1 + (chain - 1) * 0.5, 3) : 1;
+    }
+
+    // What playing this card right now would do, without doing it. playCard uses the
+    // same numbers, so the preview on a lifted card always matches the real score.
+    previewPlay(card) {
+        let chain = this.defensiveChain;
+        if (this.isDefensive(card)) chain++;
+        else if (this.breaksChain(card)) chain = 0;
+        const chainMult = FootballGame.chainMultiplierFor(chain);
+
+        const r = { chain, chainMult, points: 0, multiplier: 1, bonus: 0, notes: [] };
         if (card.name === 'Combo Boost') {
-            // chain left as is
-        } else if (card.category === 'defensive' || card.type === 'defensive') {
-            this.defensiveChain++;
-            this.chainMultiplier = this.defensiveChain >= 2 ? 
-                Math.min(1 + ((this.defensiveChain - 1) * 0.5), 3) : 1;
-        } else {
-            this.defensiveChain = 0;
-            this.chainMultiplier = 1;
+            r.multiplier = chainMult;
+            r.points = Math.round(3 * chainMult);
+        } else if (card.type === 'event' || card.type === 'defensive') {
+            // The chain multiplier only applies to defensive cards; Double Next to any scoring card.
+            r.multiplier = this.comboMultiplier * (this.isDefensive(card) ? chainMult : 1);
+            r.points = Math.round(card.points * r.multiplier);
         }
-        
+        if (this.comboMultiplier > 1 && (card.type === 'event' || card.type === 'defensive')) {
+            r.notes.push(`${this.comboMultiplier}× Double Next`);
+        }
+        if (this.isDefensive(card) && chain >= 2) r.notes.push(`🔗 ${chain} in a row · ${chainMult}×`);
+        if (card.name === 'Combo Boost' && chainMult > 1) r.notes.push(`🔗 ${chainMult}× chain`);
+        if (this.isDefensive(card) && chain >= 3 && chain % 3 === 0) {
+            r.bonus += chain * 2;
+            r.notes.push(`+${chain * 2} chain bonus`);
+        }
+        if ((this.cardsPlayed + 1) % 10 === 0) {
+            r.bonus += 5;
+            r.notes.push('+5 milestone');
+        }
+        r.breaks = this.defensiveChain > 0 && chain === 0;
+        return r;
+    }
+
+    processCard(card) {
+        const preview = this.previewPlay(card);
+        this.defensiveChain = preview.chain;
+        this.chainMultiplier = preview.chainMult;
+
         // Process card by type
         switch (card.type) {
             case 'event':
-                this.handleEventCard(card);
+            case 'defensive':
+                this.handleScoringCard(card, preview);
                 break;
             case 'action':
-                this.handleActionCard(card);
-                break;
-            case 'defensive':
-                this.handleDefensiveCard(card);
+                this.handleActionCard(card, preview);
                 break;
         }
         
         this.updateComboDisplay();
     }
     
-    handleEventCard(card) {
-        const multiplier = this.comboMultiplier * this.chainMultiplier;
-        const points = Math.round(card.points * multiplier);
+    handleScoringCard(card, preview) {
+        const { points, multiplier } = preview;
         this.score += points;
         
-        let message = `${card.name} for ${points} points!`;
+        let message = `${this.isDefensive(card) ? '🛡️ ' : ''}${card.name} for ${points} points!`;
         if (multiplier > 1) {
-            message += ` (${multiplier.toFixed(1)}x multiplier!)`;
+            message += ` (${+multiplier.toFixed(1)}× multiplier!)`;
             this.lastPlayDetail = `${+multiplier.toFixed(1)}×`;
         }
         if (card.rarity === 'legendary') {
@@ -1093,36 +1191,25 @@ class FootballGame {
         this.comboMultiplier = 1;
     }
     
-    handleActionCard(card) {
+    handleActionCard(card, preview) {
         switch (card.name) {
             case 'Double Next':
                 this.comboMultiplier = 2;
-                this.showMessage('Next event card worth DOUBLE points!', 'success');
+                this.showMessage('Next scoring card worth DOUBLE points!', 'success');
                 break;
             case 'Draw Cards':
                 this.drawExtraCards(2);
                 this.showMessage('Drew 2 extra cards!', 'success');
                 break;
             case 'Combo Boost': {
-                const bonus = Math.round(3 * this.chainMultiplier);
-                this.score += bonus;
-                if (this.chainMultiplier > 1) this.lastPlayDetail = `${this.chainMultiplier}× chain`;
-                this.showMessage(`Combo Boost! +${bonus} immediate points!` +
-                    (this.chainMultiplier > 1 ? ` (${this.chainMultiplier}x chain)` : ''), 'success');
+                this.score += preview.points;
+                if (preview.multiplier > 1) this.lastPlayDetail = `${preview.multiplier}× chain`;
+                this.showMessage(`Combo Boost! +${preview.points} points!` +
+                    (preview.multiplier > 1 ? ` (${preview.multiplier}× chain)` :
+                        ' Tip: play it after 2+ defensive cards for more.'), 'success');
                 break;
             }
         }
-    }
-    
-    handleDefensiveCard(card) {
-        // Same multipliers as defensive event cards: chain and Double Next.
-        const multiplier = this.comboMultiplier * this.chainMultiplier;
-        const points = Math.round(card.points * multiplier);
-        this.score += points;
-        if (multiplier > 1) this.lastPlayDetail = `${+multiplier.toFixed(1)}×`;
-        this.showMessage(`🛡️ ${card.name}! +${points} points!` +
-            (multiplier > 1 ? ` (${multiplier.toFixed(1)}x multiplier!)` : ''), 'success');
-        this.comboMultiplier = 1;
     }
     
     autoDrawCards() {
@@ -1227,6 +1314,7 @@ class FootballGame {
         // Close modal
         document.getElementById('discard-modal').remove();
         
+        this.idleSince = Date.now();
         this.showMessage(`Discarded ${cardToDiscard.name} back to deck`, 'info');
         this.queueEvent('discard', cardToDiscard.name, 0);
         this.autoDrawCards();   // refill if the discard left 2 or fewer cards
@@ -1235,6 +1323,140 @@ class FootballGame {
         this.persist();
     }
     
+    // ---------- 🔄 Swaps: a way out of a hand that won't play ----------
+    // Everyone starts with one. Going 15 minutes without playing a card earns another (2 at most).
+    // A Swap sends any cards you pick back into the deck and deals you that many new ones.
+
+    static START_SWAPS = 1;
+    static MAX_SWAPS = 2;
+    static SWAP_EARN_MS = 15 * 60 * 1000;
+
+    // Runs every 30 seconds and when the screen wakes up.
+    tickSwaps() {
+        if (!this.mp.session || this.finished) return;
+        if (this.swaps < FootballGame.MAX_SWAPS && Date.now() - this.idleSince >= FootballGame.SWAP_EARN_MS) {
+            this.swaps++;
+            this.idleSince = Date.now();
+            this.showMessage('🔄 Quiet hand? You earned a Swap: trade in cards you can\'t play.', 'special');
+            this.persist();
+        }
+        this.updateSwapButton();
+    }
+
+    updateSwapButton() {
+        const btn = document.getElementById('swap-btn');
+        const note = document.getElementById('swap-note');
+        if (!btn) return;
+        const show = Boolean(this.mp.session) && !this.finished;
+        btn.style.display = show ? '' : 'none';
+        note.style.display = show ? '' : 'none';
+        if (!show) return;
+        btn.disabled = this.swaps < 1 || this.hand.length === 0;
+        btn.textContent = `🔄 Swap${this.swaps ? ` (${this.swaps})` : ''}`;
+        if (this.swaps >= FootballGame.MAX_SWAPS) {
+            note.textContent = `${this.swaps} Swaps ready: trade in cards that won't come up.`;
+        } else {
+            const mins = Math.max(1, Math.ceil((FootballGame.SWAP_EARN_MS - (Date.now() - this.idleSince)) / 60000));
+            note.textContent = this.swaps
+                ? `1 Swap ready. Another after ${mins} min without a play.`
+                : `Next Swap after ${mins} min without a play.`;
+        }
+    }
+
+    showSwapModal() {
+        if (this.finished || this.swaps < 1 || !this.hand.length) return;
+        const chosen = new Set();
+        const modal = document.createElement('div');
+        modal.className = 'modal-overlay active';
+        modal.id = 'swap-modal';
+        const box = document.createElement('div');
+        box.className = 'modal-content';
+        const title = document.createElement('h3');
+        title.textContent = '🔄 Swap Cards';
+        const sub = document.createElement('p');
+        sub.className = 'swap-sub';
+        sub.textContent = 'Pick the cards you want to trade in. They go back into the deck and you get the same number of new cards. Uses 1 Swap.';
+        const grid = document.createElement('div');
+        grid.className = 'discard-cards-grid';
+        const go = document.createElement('button');
+        go.className = 'btn btn-primary';
+        const refresh = () => {
+            go.disabled = chosen.size === 0;
+            go.textContent = chosen.size ? `Swap ${chosen.size} card${chosen.size === 1 ? '' : 's'}` : 'Pick cards to swap';
+        };
+        this.hand.forEach(card => {
+            const el = document.createElement('div');
+            el.className = 'discard-card swap-pick';
+            el.setAttribute('role', 'checkbox');
+            el.setAttribute('aria-checked', 'false');
+            el.innerHTML = `<div class="card-header"><span class="card-name"></span><span class="card-points"></span></div>`;
+            el.querySelector('.card-name').textContent = card.name;
+            el.querySelector('.card-points').textContent = card.points ? this.ptsLabel(card.points) : 'Special';
+            el.onclick = () => {
+                if (chosen.has(card.id)) chosen.delete(card.id); else chosen.add(card.id);
+                el.classList.toggle('picked', chosen.has(card.id));
+                el.setAttribute('aria-checked', String(chosen.has(card.id)));
+                refresh();
+            };
+            grid.appendChild(el);
+        });
+        const all = document.createElement('button');
+        all.className = 'btn btn-secondary';
+        all.textContent = 'Pick whole hand';
+        all.onclick = () => {
+            grid.querySelectorAll('.swap-pick').forEach((el, i) => {
+                chosen.add(this.hand[i].id);
+                el.classList.add('picked');
+                el.setAttribute('aria-checked', 'true');
+            });
+            refresh();
+        };
+        const cancel = document.createElement('button');
+        cancel.className = 'btn btn-secondary';
+        cancel.textContent = 'Cancel';
+        cancel.onclick = () => modal.remove();
+        go.onclick = () => {
+            modal.remove();
+            this.swapCards([...chosen]);
+        };
+        refresh();
+        const buttons = document.createElement('div');
+        buttons.className = 'button-group';
+        buttons.append(go, all, cancel);
+        box.append(title, sub, grid, buttons);
+        modal.appendChild(box);
+        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+        document.body.appendChild(modal);
+    }
+
+    swapCards(ids) {
+        if (this.finished || this.swaps < 1) return;
+        const out = this.hand.filter(c => ids.includes(c.id));
+        if (!out.length) return;
+        // Deal the new cards before the old ones go back, so you can't get the same card straight back.
+        if (this.cards.length < out.length && this.discardPile.length) {
+            this.cards = this.shuffleDeck([...this.cards, ...this.discardPile]);
+            this.discardPile = [];
+        }
+        const fresh = [];
+        while (fresh.length < out.length && this.cards.length) fresh.push(this.cards.pop());
+        this.hand = this.hand.filter(c => !ids.includes(c.id)).concat(fresh);
+        this.cards = this.shuffleDeck(this.cards.concat(out));
+
+        this.swaps--;
+        this.idleSince = Date.now();
+        this.playHistory = [];   // an undo can't reach back past a swap
+        this.liftedId = null;
+        this.hideUndoBar();
+        const n = out.length;
+        this.showMessage(`🔄 Swapped ${n} card${n === 1 ? '' : 's'}. ` +
+            `New: ${fresh.map(c => c.name).join(', ') || 'none (deck is empty)'}`, 'success');
+        this.queueEvent('swap', null, 0, `${n} card${n === 1 ? '' : 's'}`);
+        this.displayHand();
+        this.updateDisplay();
+        this.persist();
+    }
+
     checkMilestoneBonus(card) {
         if (this.cardsPlayed > 0 && this.cardsPlayed % 10 === 0) {
             const bonus = 5;
@@ -1243,10 +1465,8 @@ class FootballGame {
             this.queueEvent('milestone', null, bonus, `${this.cardsPlayed} cards played`);
         }
         
-        // Only a defensive card extends the chain, so only it can earn the chain bonus
-        // (Combo Boost keeps the chain going without paying the bonus again).
-        const defensive = card && (card.category === 'defensive' || card.type === 'defensive');
-        if (defensive && this.defensiveChain >= 3 && this.defensiveChain % 3 === 0) {
+        // Only a defensive card extends the chain, so only it can earn the chain bonus.
+        if (card && this.isDefensive(card) && this.defensiveChain >= 3 && this.defensiveChain % 3 === 0) {
             const chainBonus = this.defensiveChain * 2;
             this.score += chainBonus;
             this.showMessage(`🔗 Defensive Chain ${this.defensiveChain}! +${chainBonus} chain bonus!`, 'special');
@@ -1336,6 +1556,7 @@ class FootballGame {
         
         // Show hand notifications
         this.updateHandStatus(statusEl, container);
+        this.updateCoachTip();
         
         // Sort cards by point value
         const sortedHand = [...this.hand].map((card, originalIndex) => ({
@@ -1356,6 +1577,33 @@ class FootballGame {
         });
     }
     
+    // One-time tips, the first time you hold a card that needs explaining.
+    static TIPS = {
+        chain: '🛡 <b>Defensive chain:</b> play defensive cards one after another and each scores more: ' +
+               '2nd in a row 1.5×, 3rd 2×, up to 3×, plus a bonus every 3rd. ' +
+               '<b>Offense cards</b> (Touchdown, Field Goal, First Down, passes, runs) <b>break it</b>. ' +
+               'Punts, penalties, timeouts, incompletions and action cards don\'t.',
+        combo: '⚡ <b>Combo Boost:</b> +3 on its own, but it\'s multiplied by your 🔗 chain (up to +9). ' +
+               'Hold it until you\'ve played 2+ defensive cards in a row. It doesn\'t break the chain.',
+        double: '⚡ <b>Double Next:</b> your next scoring card counts 2×. Play it just before a big one, like a Touchdown.',
+        swap: '🔄 <b>Swap:</b> stuck with cards that won\'t come up? Tap Swap to trade any of them for new cards. ' +
+              'You start with 1 and earn another every 15 minutes you go without playing.'
+    };
+
+    updateCoachTip() {
+        const box = document.getElementById('coach-tip');
+        const has = name => this.hand.some(c => c.name === name);
+        const want = this.finished ? null : [
+            ['chain', this.hand.some(c => this.isDefensive(c))],
+            ['combo', has('Combo Boost')],
+            ['double', has('Double Next')],
+            ['swap', Boolean(this.mp.session) && this.swaps > 0 && Date.now() - this.idleSince > 10 * 60 * 1000]
+        ].find(([key, show]) => show && !localStorage.getItem('football_tip_' + key));
+        this.tipShown = want ? want[0] : null;
+        box.style.display = want ? '' : 'none';
+        if (want) document.getElementById('coach-tip-text').innerHTML = FootballGame.TIPS[want[0]];
+    }
+
     updateHandStatus(statusEl, container) {
         const hasCards = this.cards.length > 0 || this.discardPile.length > 0;
         
@@ -1399,14 +1647,47 @@ class FootballGame {
         
         const pointsDisplay = card.points === 0 ? 'Special' : this.ptsLabel(card.points);
         const rarityIcon = this.getRarityIcon(card.rarity);
+        if (this.isDefensive(card)) cardDiv.classList.add('defense');
+
+        // Small tags: what this card does to your chain / multipliers right now.
+        const tags = [];
+        const live = !this.finished && card.name !== 'Discard';
+        const preview = live ? this.previewPlay(card) : null;
+        if (this.isDefensive(card)) {
+            tags.push(preview && preview.chain >= 2
+                ? `<span class="card-tag tag-chain">🛡 Defense · 🔗 ${preview.chainMult}× now</span>`
+                : '<span class="card-tag tag-defense">🛡 Defense · starts a 🔗 chain</span>');
+        } else if (card.name === 'Combo Boost') {
+            tags.push(`<span class="card-tag ${preview && preview.multiplier > 1 ? 'tag-chain' : 'tag-defense'}">` +
+                (preview && preview.multiplier > 1 ? `🔗 +${preview.points} now` : '+3 now · more after 2+ 🛡 in a row') + '</span>');
+        } else if (preview && preview.breaks) {
+            tags.push(`<span class="card-tag tag-break">⚠ breaks your 🔗 chain (${this.defensiveChain} in a row)</span>`);
+        }
+        if (preview && this.comboMultiplier > 1 && (card.type === 'event' || card.type === 'defensive')) {
+            tags.push(`<span class="card-tag tag-combo">⚡ ${this.comboMultiplier}×</span>`);
+        }
+
+        let hint = '';
+        if (lifted) {
+            if (card.name === 'Discard') {
+                hint = 'Tap again to pick a card to discard ▶';
+            } else {
+                const total = preview.points + preview.bonus;
+                const pts = total ? ` <b>+${total}</b>` : '';
+                const notes = [...preview.notes];
+                if (preview.breaks) notes.push(`⚠ ends your ${this.defensiveChain}-card 🔗 chain`);
+                hint = `Tap again to play${pts} ▶` + (notes.length ? `<div class="hint-notes">${notes.join(' · ')}</div>` : '');
+            }
+        }
         
         cardDiv.innerHTML = `
             <div class="card-header">
                 <span class="card-name">${rarityIcon ? `<span class="card-rarity">${rarityIcon}</span>` : ''}${card.name}</span>
                 <span class="card-points">${pointsDisplay}</span>
             </div>
+            ${tags.length ? `<div class="card-tags">${tags.join('')}</div>` : ''}
             <div class="card-description">${card.description}</div>
-            ${lifted ? `<div class="card-play-hint">Tap again to ${card.name === 'Discard' ? 'pick a card to discard' : 'play'} ▶</div>` : ''}
+            ${hint ? `<div class="card-play-hint">${hint}</div>` : ''}
         `;
         
         return cardDiv;
@@ -1427,6 +1708,7 @@ class FootballGame {
         document.getElementById('cards-played').textContent = this.cardsPlayed;
         document.getElementById('cards-remaining').textContent = this.cards.length;
         document.getElementById('next-milestone').textContent = `${this.cardsPlayed % 10}/10`;
+        this.updateSwapButton();
         
         this.checkMilestoneApproach();
     }
@@ -1446,7 +1728,8 @@ class FootballGame {
         combo.style.display = this.comboMultiplier > 1 ? '' : 'none';
         combo.textContent = `⚡ ${this.comboMultiplier}× next card`;
         chain.style.display = this.defensiveChain > 0 ? '' : 'none';
-        chain.textContent = `🔗 ${this.defensiveChain} in a row · ${this.chainMultiplier}×`;
+        const next = FootballGame.chainMultiplierFor(this.defensiveChain + 1);
+        chain.textContent = `🔗 ${this.defensiveChain} in a row · next 🛡 ${next}×`;
     }
     
     // ---------- Ending a game ----------
