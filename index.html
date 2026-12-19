@@ -22,7 +22,7 @@
 
             <!-- Everyone's games still being played -->
             <div id="live-games-panel" class="setup-info mp-panel" style="display: none;">
-                <h3>Games Happening Now</h3>
+                <h3>Upcoming &amp; Live Games</h3>
                 <div id="live-games-list" class="game-list"></div>
             </div>
 
@@ -43,8 +43,16 @@
                         <input id="join-name" maxlength="24" placeholder="Name" required>
                     </label>
                     <label id="host-title-label" style="display: none;">Name this game (optional)
-                        <input id="host-title" maxlength="60" placeholder="e.g. Iowa vs Tennessee · 11 AM">
+                        <input id="host-title" maxlength="60" placeholder="e.g. Iowa vs Tennessee">
                     </label>
+                    <div id="host-kickoff-label" class="kickoff-fields" style="display: none;">
+                        <span class="kickoff-fields-title">Kickoff, Central time (optional)</span>
+                        <div class="kickoff-row">
+                            <input id="host-date" type="date" aria-label="Kickoff date">
+                            <input id="host-time" type="time" step="300" aria-label="Kickoff time, Central">
+                        </div>
+                        <span class="kickoff-fields-hint">Set up games days ahead: cards unlock at kickoff. Leave the time blank to start right away.</span>
+                    </div>
                     <button type="submit" id="join-btn" class="btn btn-primary">Join Game</button>
                 </form>
                 <p class="mp-hint" id="join-hint">Rejoining? Enter the same game code and name to pick up where you left off.</p>
@@ -93,6 +101,19 @@
                         <h3>Your Cards</h3>
                         <button type="button" id="card-text-toggle" class="mini-toggle"
                                 aria-label="Show full card text">Text: Short</button>
+                    </div>
+                    <div id="kickoff-banner" class="kickoff-banner" style="display: none;">
+                        <div id="kickoff-text" class="kickoff-text"></div>
+                        <div id="kickoff-sub" class="kickoff-sub"></div>
+                        <div id="kickoff-host" class="kickoff-host" style="display: none;">
+                            <button type="button" id="kickoff-start-btn" class="mini-toggle">▶ Start Now</button>
+                            <button type="button" id="kickoff-change-btn" class="mini-toggle">🕐 Change Time</button>
+                        </div>
+                        <div id="kickoff-edit" class="kickoff-row kickoff-edit" style="display: none;">
+                            <input id="kickoff-edit-date" type="date" aria-label="New kickoff date">
+                            <input id="kickoff-edit-time" type="time" step="300" aria-label="New kickoff time, Central">
+                            <button type="button" id="kickoff-save-btn" class="mini-toggle">Save</button>
+                        </div>
                     </div>
                     <div id="coach-tip" class="coach-tip" style="display: none;" role="note">
                         <span id="coach-tip-text"></span>
@@ -190,7 +211,8 @@
                 <ul class="rules-list">
                     <li>💬 <b>Feed &amp; Chat</b> shows every play and everyone's messages. Type a message or tap a quick one. Tap someone's line to react; 🚩 means you doubt it happened.</li>
                     <li>🏆 <b>Board</b> has the live scores. 📨 shares the invite link.</li>
-                    <li>🏈 <b>Several games in a day?</b> Tap <b>‹ Games</b> at the top. <b>Your Games</b> lists every game on this phone, and <b>Games Happening Now</b> lets you join another with one tap. Hosts can name each game and run several at once.</li>
+                    <li>🏈 <b>Several games?</b> Tap <b>‹ Games</b> at the top. <b>Your Games</b> lists every game on this phone, and <b>Upcoming &amp; Live Games</b> lets you join another with one tap. Hosts can name each game, set its kickoff time (Central), and set up games days ahead.</li>
+                    <li>🕐 <b>Before kickoff</b> you can join, look at your hand and chat. Cards unlock at the kickoff time; the host can start early or change the time.</li>
                 </ul>
                 <button type="button" id="rules-close-btn" class="btn btn-primary">Got It</button>
             </div>

@@ -1721,3 +1721,80 @@ body.has-tabs.undo-showing .message-container {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* ---------- Kickoff time ---------- */
+.kickoff-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.kickoff-fields-title {
+    font-size: 0.85em;
+    font-weight: 600;
+}
+
+.kickoff-fields-hint {
+    font-size: 0.78em;
+    opacity: 0.75;
+}
+
+.kickoff-row {
+    display: flex;
+    gap: 8px;
+}
+
+.kickoff-row input {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    font: inherit;
+    font-size: 16px;
+    color-scheme: dark;
+}
+
+.kickoff-banner {
+    background: rgba(255,213,79,0.14);
+    border: 1px solid rgba(255,213,79,0.55);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+    text-align: center;
+}
+
+.kickoff-text {
+    font-weight: 800;
+    font-size: 1.05em;
+}
+
+.kickoff-sub {
+    font-size: 0.85em;
+    opacity: 0.85;
+    margin-top: 4px;
+}
+
+.kickoff-host {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.kickoff-edit {
+    margin-top: 10px;
+    align-items: center;
+}
+
+.kickoff-edit .mini-toggle {
+    flex: 0 0 auto;
+}
+
+.card.locked {
+    opacity: 0.6;
+    filter: saturate(0.6);
+}

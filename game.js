@@ -21,6 +21,7 @@ class FootballGame {
     }
     
     resetGameState() {
+        this.kickoffAt = null;   // when this game's cards unlock (ms), or null: right away
         this.score = 0;
         this.comboMultiplier = 1;
         this.chainMultiplier = 1;
@@ -261,6 +262,10 @@ class FootballGame {
         document.getElementById('game-code-value').textContent = row.game_code;
         document.getElementById('game-top').style.display = '';
         this.updateGameTitle();
+        this.kickoffAt = FootballGame.kickoffMs(this.mp.session && this.mp.session.kickoffAt);
+        this.wasLocked = this.beforeKickoff();
+        this.updateKickoffBanner();
+        this.displayHand();
         this.loadGameName(row.game_code);
         document.getElementById('game-leaderboard-section').style.display = 'block';
         this.refreshLeaderboard();
@@ -283,6 +288,9 @@ class FootballGame {
         codeInput.required = !host;
         document.getElementById('join-code-label').style.display = host ? 'none' : '';
         document.getElementById('host-title-label').style.display = host ? '' : 'none';
+        document.getElementById('host-kickoff-label').style.display = host ? '' : 'none';
+        const dateEl = document.getElementById('host-date');
+        if (host && !dateEl.value) dateEl.value = FootballGame.centralDate(Date.now());
         document.getElementById('join-btn').textContent = host ? 'Create Game' : 'Join Game';
         document.getElementById('join-hint').textContent = host
             ? "You'll get a game code and an invite link to send. As host, you end the game at the final whistle. " +
@@ -303,6 +311,8 @@ class FootballGame {
             }
             if (!this.mp.session) return;
             this.tickSwaps();
+            this.tickKickoff();
+            if (this.mp.session) this.loadGameName(this.mp.session.gameCode);   // kickoff may have moved
             // The live connection may have died while asleep: start a fresh one.
             this.subscribeLive();
             if (this.syncFailed || this.pendingEvents.length) this.syncToServer();
@@ -324,7 +334,8 @@ class FootballGame {
 
     subscribeLive() {
         this.mp.subscribe(() => this.refreshLeaderboard(), () => this.finishMultiplayerGame(),
-                          ev => this.onFeedEvent(ev), r => this.onReaction(r));
+                          ev => this.onFeedEvent(ev), r => this.onReaction(r),
+                          g => { if ('kickoff_at' in g) this.setKickoff(g.kickoff_at, true); });
     }
 
     async handleJoin(event) {
@@ -431,11 +442,18 @@ class FootballGame {
         try {
             const titleEl = document.getElementById('host-title');
             const title = titleEl.value.trim();
-            const code = await this.mp.createGame(title);
+            const kickoff = this.readHostKickoff();
+            if (kickoff === undefined) {
+                this.showMessage('Pick a kickoff date as well as the time, or clear the time.', 'info');
+                return;
+            }
+            const code = await this.mp.createGame(title, kickoff);
             document.getElementById('join-code').value = code;
             await this.joinGame(code, nameEl.value.trim());
             titleEl.value = '';
-            this.showMessage(`${title || `Game ${code}`} created — tap 📨 to send the invite to friends!`, 'special');
+            document.getElementById('host-time').value = '';
+            const when = kickoff && Date.parse(kickoff) > Date.now() ? ` for ${FootballGame.formatKickoff(Date.parse(kickoff))}` : '';
+            this.showMessage(`${title || `Game ${code}`} created${when} — tap 📨 to send the invite to friends!`, 'special');
         } catch (err) {
             this.showMessage(err.message, 'info');
         } finally {
@@ -458,9 +476,10 @@ class FootballGame {
         if (!code) return;
         const url = this.inviteUrl(code);
         const name = this.gameLabel(this.mp.session);
+        const when = this.kickoffAt && this.kickoffAt > Date.now() ? `, kickoff ${FootballGame.formatKickoff(this.kickoffAt)}` : '';
         const text = name
-            ? `Join my Football Cards game: ${name} (code ${code})`
-            : `Join my Football Cards game! Code: ${code}`;
+            ? `Join my Football Cards game: ${name} (code ${code}${when})`
+            : `Join my Football Cards game! Code: ${code}${when}`;
         if (navigator.share) {
             try {
                 await navigator.share({ title: 'Football Cards', text, url });
@@ -516,6 +535,176 @@ class FootballGame {
         (nameEl.value ? document.getElementById('join-btn') : nameEl).focus({ preventScroll: true });
     }
 
+    // ---------- Kickoff times (always Central time) ----------
+
+    static TZ = 'America/Chicago';
+
+    // Year, month, day, hour, minute of a moment, as a clock in Central time shows it.
+    static centralParts(ms) {
+        const f = new Intl.DateTimeFormat('en-US', { timeZone: FootballGame.TZ, hourCycle: 'h23',
+            year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+        return Object.fromEntries(f.formatToParts(new Date(ms)).map(p => [p.type, p.value]));
+    }
+
+    static centralDate(ms) {
+        const p = FootballGame.centralParts(ms);
+        return `${p.year}-${p.month}-${p.day}`;
+    }
+
+    // "2026-12-20" + "11:00" on a Central clock -> that moment (ms), whatever the phone's time zone.
+    static centralToMs(date, time) {
+        const [y, m, d] = date.split('-').map(Number);
+        const [h, mi] = time.split(':').map(Number);
+        const wanted = Date.UTC(y, m - 1, d, h, mi);
+        let guess = wanted;
+        for (let i = 0; i < 3; i++) {
+            const p = FootballGame.centralParts(guess);
+            guess += wanted - Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute);
+        }
+        return guess;
+    }
+
+    // "Today 11:00 AM CT", "Tomorrow 2:30 PM CT", "Sat, Dec 27 6:30 PM CT".
+    static formatKickoff(ms) {
+        const time = new Intl.DateTimeFormat('en-US', { timeZone: FootballGame.TZ, hour: 'numeric', minute: '2-digit' })
+            .format(new Date(ms));
+        const day = FootballGame.centralDate(ms);
+        const today = FootballGame.centralDate(Date.now());
+        const tomorrow = FootballGame.centralDate(FootballGame.centralToMs(today, '12:00') + 24 * 3600 * 1000);
+        const date = day === today ? 'Today' : day === tomorrow ? 'Tomorrow'
+            : new Intl.DateTimeFormat('en-US', { timeZone: FootballGame.TZ, weekday: 'short', month: 'short', day: 'numeric' })
+                .format(new Date(ms));
+        return `${date} ${time} CT`;
+    }
+
+    // "in 45 min", "in 2 h 15 min", "in 3 days 4 h"; null once it's passed.
+    static countdown(ms) {
+        const mins = Math.ceil((ms - Date.now()) / 60000);
+        if (mins <= 0) return null;
+        if (mins < 60) return `in ${mins} min`;
+        const hours = Math.floor(mins / 60);
+        if (hours < 24) return `in ${hours} h${mins % 60 ? ` ${mins % 60} min` : ''}`;
+        const days = Math.floor(hours / 24);
+        return `in ${days} day${days === 1 ? '' : 's'}${hours % 24 ? ` ${hours % 24} h` : ''}`;
+    }
+
+    static kickoffMs(iso) {
+        const ms = iso ? Date.parse(iso) : NaN;
+        return Number.isFinite(ms) ? ms : null;
+    }
+
+    // One line for lists and the game screen: "🕐 Sat, Dec 27 6:30 PM CT · in 3 days" or "🟢 Live".
+    static kickoffStatus(iso, over = false) {
+        if (over) return 'Final';
+        const ms = FootballGame.kickoffMs(iso);
+        const left = ms && FootballGame.countdown(ms);
+        return left ? `🕐 ${FootballGame.formatKickoff(ms)} · ${left}` : '🟢 Live';
+    }
+
+    // Cards stay locked until the game's kickoff time.
+    beforeKickoff() {
+        return Boolean(this.kickoffAt) && Date.now() < this.kickoffAt && !this.finished;
+    }
+
+    setKickoff(iso, announce = false) {
+        const ms = FootballGame.kickoffMs(iso);
+        const changed = ms !== this.kickoffAt;
+        const wasLocked = this.beforeKickoff();
+        this.kickoffAt = ms;
+        if (this.mp.session) this.mp.updateSession({ kickoffAt: iso || null });
+        if (changed && announce) {
+            if (wasLocked && !this.beforeKickoff()) this.showMessage('🏈 The host started the game. Cards are live!', 'special');
+            else if (this.beforeKickoff()) this.showMessage(`🕐 Kickoff moved to ${FootballGame.formatKickoff(ms)}.`, 'info');
+        }
+        this.updateKickoffBanner();
+        if (changed) this.displayHand();
+        this.updateSwapButton();
+    }
+
+    // Runs every 30 seconds: counts down, and unlocks the cards at kickoff.
+    tickKickoff() {
+        const locked = this.beforeKickoff();
+        if (this.wasLocked && !locked && this.mp.session && !this.finished) {
+            this.showMessage('🏈 Kickoff! Your cards are live.', 'special');
+            if (navigator.vibrate) navigator.vibrate(60);
+            this.displayHand();
+            this.updateSwapButton();
+        }
+        this.wasLocked = locked;
+        this.updateKickoffBanner();
+        if (document.getElementById('welcome-screen').classList.contains('active') && this.lastLists) {
+            this.renderMyGames(...this.lastLists.mine);
+            this.renderLiveGames(this.lastLists.live);
+        }
+    }
+
+    updateKickoffBanner() {
+        const box = document.getElementById('kickoff-banner');
+        const locked = this.beforeKickoff();
+        box.style.display = locked ? '' : 'none';
+        this.wasLocked = locked;
+        if (!locked) {
+            document.getElementById('kickoff-edit').style.display = 'none';
+            return;
+        }
+        document.getElementById('kickoff-text').textContent =
+            `🕐 Kickoff ${FootballGame.formatKickoff(this.kickoffAt)} · ${FootballGame.countdown(this.kickoffAt)}`;
+        const host = Boolean(this.mp.session && this.mp.session.isHost);
+        document.getElementById('kickoff-host').style.display = host ? '' : 'none';
+        document.getElementById('kickoff-sub').textContent = host
+            ? 'Cards unlock at kickoff. Players can join and chat now. Running late or starting early? Change it below.'
+            : 'Cards unlock at kickoff. You can look at your hand and chat now.';
+    }
+
+    async startNow() {
+        const yes = await this.askConfirm('Start the game now?', 'Everyone\'s cards unlock right away.', 'Start Now');
+        if (!yes) return;
+        try {
+            await this.mp.setKickoff(new Date().toISOString());
+            this.setKickoff(new Date(Date.now() - 1000).toISOString());
+            this.showMessage('🏈 Game on! Cards are live for everyone.', 'special');
+        } catch (err) {
+            this.showMessage(err.message, 'info');
+        }
+    }
+
+    openKickoffEdit() {
+        const edit = document.getElementById('kickoff-edit');
+        edit.style.display = edit.style.display === 'none' ? '' : 'none';
+        if (this.kickoffAt) {
+            const p = FootballGame.centralParts(this.kickoffAt);
+            document.getElementById('kickoff-edit-date').value = `${p.year}-${p.month}-${p.day}`;
+            document.getElementById('kickoff-edit-time').value = `${String(+p.hour % 24).padStart(2, '0')}:${p.minute}`;
+        }
+    }
+
+    async saveKickoffEdit() {
+        const date = document.getElementById('kickoff-edit-date').value;
+        const time = document.getElementById('kickoff-edit-time').value;
+        if (!date || !time) {
+            this.showMessage('Pick a date and a time (Central).', 'info');
+            return;
+        }
+        const ms = FootballGame.centralToMs(date, time);
+        try {
+            await this.mp.setKickoff(new Date(ms).toISOString());
+            this.setKickoff(new Date(ms).toISOString());
+            document.getElementById('kickoff-edit').style.display = 'none';
+            this.showMessage(ms > Date.now() ? `Kickoff set for ${FootballGame.formatKickoff(ms)}.` : '🏈 Game on! Cards are live.', 'success');
+        } catch (err) {
+            this.showMessage(err.message, 'info');
+        }
+    }
+
+    // Host form: the kickoff time typed in, as an ISO time; undefined if it's incomplete.
+    readHostKickoff() {
+        const date = document.getElementById('host-date').value;
+        const time = document.getElementById('host-time').value;
+        if (!time) return null;   // no time: cards are live right away
+        if (!date) return undefined;
+        return new Date(FootballGame.centralToMs(date, time)).toISOString();
+    }
+
     // ---------- Several games on one phone ----------
 
     // A game's own name, or null when it has the default one.
@@ -534,6 +723,7 @@ class FootballGame {
             if (g && this.mp.session && this.mp.session.gameCode === code) {
                 this.mp.setGameName(g.name);
                 this.updateGameTitle();
+                this.setKickoff(g.kickoff_at);
             }
         } catch (err) {
             console.error(err);
@@ -1021,11 +1211,13 @@ class FootballGame {
             const byCode = Object.fromEntries(games.map(g => [g.code, g]));
             const scoreById = Object.fromEntries(scores.map(p => [p.id, p.score]));
             // Keep names and statuses on this phone too, for when the server can't be reached.
-            const updated = sessions.map(s => byCode[s.gameCode]
-                ? { ...s, gameName: byCode[s.gameCode].name, gameStatus: byCode[s.gameCode].status } : s);
+            const updated = sessions.map(s => byCode[s.gameCode] ? { ...s, gameName: byCode[s.gameCode].name,
+                gameStatus: byCode[s.gameCode].status, kickoffAt: byCode[s.gameCode].kickoff_at } : s);
             this.mp.saveSessions(updated);
+            const others = live.filter(g => !sessions.some(s => s.gameCode === g.code));
+            this.lastLists = { mine: [updated, byCode, scoreById], live: others };
             this.renderMyGames(updated, byCode, scoreById);
-            this.renderLiveGames(live.filter(g => !sessions.some(s => s.gameCode === g.code)));
+            this.renderLiveGames(others);
         } catch (err) {
             console.error(err);
         }
@@ -1036,9 +1228,11 @@ class FootballGame {
         const list = document.getElementById('my-games-list');
         panel.style.display = sessions.length ? 'block' : 'none';
         list.innerHTML = '';
-        // Live games first, then finished ones; newest first within each.
+        // Live games, then upcoming ones by kickoff, then finished ones.
         const ended = s => (byCode[s.gameCode] ? byCode[s.gameCode].status : s.gameStatus) === 'ended';
-        [...sessions].sort((a, b) => ended(a) - ended(b)).forEach(s => {
+        const kick = s => FootballGame.kickoffMs(byCode[s.gameCode] ? byCode[s.gameCode].kickoff_at : s.kickoffAt) || 0;
+        const rank = s => ended(s) ? 2 : kick(s) > Date.now() ? 1 : 0;
+        [...sessions].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? kick(a) - kick(b) : 0)).forEach(s => {
             const over = ended(s);
             const current = this.mp.session && this.mp.session.playerId === s.playerId;
             const row = document.createElement('div');
@@ -1051,7 +1245,7 @@ class FootballGame {
             const meta = document.createElement('div');
             meta.className = 'game-row-meta';
             const score = scoreById[s.playerId];
-            meta.textContent = [s.gameCode, over ? 'Final' : '🟢 Live', `as ${s.playerName}`,
+            meta.textContent = [s.gameCode, FootballGame.kickoffStatus(byCode[s.gameCode] ? byCode[s.gameCode].kickoff_at : s.kickoffAt, over), `as ${s.playerName}`,
                 s.isHost ? 'host' : null, score !== undefined ? this.ptsLabel(score) : null].filter(Boolean).join(' · ');
             info.append(title, meta);
             const open = document.createElement('button');
@@ -1075,7 +1269,10 @@ class FootballGame {
         const list = document.getElementById('live-games-list');
         panel.style.display = games.length ? 'block' : 'none';
         list.innerHTML = '';
-        games.slice(0, 8).forEach(g => {
+        // Live games first, then upcoming ones by kickoff.
+        const kick = g => FootballGame.kickoffMs(g.kickoff_at) || 0;
+        const upcoming = g => kick(g) > Date.now();
+        [...games].sort((a, b) => upcoming(a) - upcoming(b) || (upcoming(a) ? kick(a) - kick(b) : 0)).slice(0, 12).forEach(g => {
             const row = document.createElement('div');
             row.className = 'game-row';
             const info = document.createElement('div');
@@ -1085,7 +1282,7 @@ class FootballGame {
             title.textContent = this.cleanName(g.name) || `Game ${g.code}`;
             const meta = document.createElement('div');
             meta.className = 'game-row-meta';
-            meta.textContent = `Code ${g.code}`;
+            meta.textContent = `${FootballGame.kickoffStatus(g.kickoff_at)} · code ${g.code}`;
             info.append(title, meta);
             const join = document.createElement('button');
             join.type = 'button';
@@ -1299,7 +1496,10 @@ class FootballGame {
         });
         document.getElementById('undo-btn').onclick = () => this.undoLastPlay();
         document.getElementById('swap-btn').onclick = () => this.showSwapModal();
-        setInterval(() => this.tickSwaps(), 30000);
+        setInterval(() => { this.tickSwaps(); this.tickKickoff(); }, 30000);
+        document.getElementById('kickoff-start-btn').onclick = () => this.startNow();
+        document.getElementById('kickoff-change-btn').onclick = () => this.openKickoffEdit();
+        document.getElementById('kickoff-save-btn').onclick = () => this.saveKickoffEdit();
         document.getElementById('chat-form').onsubmit = (e) => {
             e.preventDefault();
             this.sendChat(document.getElementById('chat-input').value);
@@ -1326,6 +1526,10 @@ class FootballGame {
     
     playCard(cardIndex) {
         if (this.finished) return;
+        if (this.beforeKickoff()) {
+            this.showMessage(`🕐 Cards unlock at kickoff, ${FootballGame.countdown(this.kickoffAt)}.`, 'info');
+            return;
+        }
         if (cardIndex < 0 || cardIndex >= this.hand.length) return;
         
         const card = this.hand[cardIndex];
@@ -1623,7 +1827,7 @@ class FootballGame {
         btn.style.display = show ? '' : 'none';
         note.style.display = show ? '' : 'none';
         if (!show) return;
-        btn.disabled = this.swaps < 1 || this.hand.length === 0;
+        btn.disabled = this.swaps < 1 || this.hand.length === 0 || this.beforeKickoff();
         btn.textContent = `🔄 Swap${this.swaps ? ` (${this.swaps})` : ''}`;
         let text;
         if (!this.canEarnSwap()) {
@@ -1648,7 +1852,7 @@ class FootballGame {
     }
 
     showSwapModal() {
-        if (this.finished || this.swaps < 1 || !this.hand.length) return;
+        if (this.finished || this.swaps < 1 || !this.hand.length || this.beforeKickoff()) return;
         const chosen = new Set();
         const modal = document.createElement('div');
         modal.className = 'modal-overlay active';
@@ -1923,8 +2127,13 @@ class FootballGame {
         // First tap lifts the card; a second tap plays it. Stops stray taps from playing.
         const lifted = card.id === this.liftedId;
         if (lifted) cardDiv.classList.add('lifted');
+        if (this.beforeKickoff()) cardDiv.classList.add('locked');
         cardDiv.onclick = () => {
             if (this.finished) return;
+            if (this.beforeKickoff()) {
+                this.showMessage(`🕐 Cards unlock at kickoff, ${FootballGame.countdown(this.kickoffAt)}.`, 'info');
+                return;
+            }
             if (this.liftedId === card.id) {
                 this.liftedId = null;
                 this.playCard(originalIndex);

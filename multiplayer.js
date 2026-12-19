@@ -73,6 +73,14 @@ class Multiplayer {
         this.saveSessions(list);
     }
 
+    // Changes fields of the game on screen, here and in the list of games.
+    updateSession(fields) {
+        if (!this.session) return;
+        Object.assign(this.session, fields);
+        localStorage.setItem(Multiplayer.SESSION_KEY, JSON.stringify(this.session));
+        this.saveSessions(this.loadSessions().map(s => s.playerId === this.session.playerId ? { ...s, ...fields } : s));
+    }
+
     setGameName(name) {
         if (!this.session) return;
         this.session.gameName = name;
@@ -93,8 +101,12 @@ class Multiplayer {
         return data;
     }
 
-    async createGame(name) {
-        const rows = await this.rpc('create_game', { p_name: (name || '').trim().slice(0, 60) || 'Football Cards' });
+    // kickoff: when the real game starts (ISO time), or null for "now".
+    async createGame(name, kickoff = null) {
+        const rows = await this.rpc('create_game', {
+            p_name: (name || '').trim().slice(0, 60) || 'Football Cards',
+            p_kickoff: kickoff
+        });
         return rows[0].code;
     }
 
@@ -138,6 +150,16 @@ class Multiplayer {
             p_events: events.length ? events : null
         });
         if (!ok) throw new Error('This browser is no longer signed in to the game. Re-join with the same name.');
+    }
+
+    // Host only: move the kickoff time (ISO), start now, or clear it (null).
+    async setKickoff(kickoff) {
+        const ok = await this.rpc('set_kickoff', {
+            p_player_id: this.session.playerId,
+            p_token: this.session.token,
+            p_kickoff: kickoff
+        });
+        if (!ok) throw new Error('Only the host can change the kickoff time.');
     }
 
     // Host only: ends the game for everyone and works out final scores.
@@ -199,14 +221,18 @@ class Multiplayer {
     }
 
     // Games still being played, newest first: { code, name, created_at }.
-    // Only games opened in the last 18 hours: a game nobody ended doesn't linger.
+    // Games with a kickoff time show from when they're set up until 10 hours after
+    // kickoff; games without one, for 18 hours after they're opened. So a game
+    // nobody ended doesn't linger.
     async activeGames() {
-        const since = new Date(Date.now() - 18 * 3600 * 1000).toISOString();
+        const now = Date.now();
+        const opened = new Date(now - 18 * 3600 * 1000).toISOString();
+        const kicked = new Date(now - 10 * 3600 * 1000).toISOString();
         const { data, error } = await this.client
             .from('games')
-            .select('code, name, created_at')
+            .select('code, name, created_at, kickoff_at')
             .eq('status', 'active')
-            .gte('created_at', since)
+            .or(`kickoff_at.gte.${kicked},and(kickoff_at.is.null,created_at.gte.${opened})`)
             .order('created_at', { ascending: false })
             .limit(50);
         if (error) throw new Error(error.message);
@@ -218,7 +244,7 @@ class Multiplayer {
         if (!codes.length) return [];
         const { data, error } = await this.client
             .from('games')
-            .select('code, name, status')
+            .select('code, name, status, kickoff_at')
             .in('code', codes);
         if (error) throw new Error(error.message);
         return data;
@@ -247,7 +273,7 @@ class Multiplayer {
 
     // Calls onChange whenever any player in this game scores, onGameEnded when
     // the host ends the game, and onEvent for each new play-by-play event.
-    subscribe(onChange, onGameEnded, onEvent, onReaction) {
+    subscribe(onChange, onGameEnded, onEvent, onReaction, onGameChange) {
         this.unsubscribe();
         this.channel = this.client
             .channel(`game-${this.session.gameId}`)
@@ -257,6 +283,7 @@ class Multiplayer {
             .on('postgres_changes',
                 { event: 'UPDATE', schema: 'public', table: 'games', filter: `id=eq.${this.session.gameId}` },
                 payload => {
+                    if (payload.new && onGameChange) onGameChange(payload.new);
                     if (payload.new && payload.new.status === 'ended' && onGameEnded) onGameEnded();
                 })
             .on('postgres_changes',

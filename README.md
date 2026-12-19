@@ -18,6 +18,13 @@ friends can join with a code and compete on a live leaderboard.
   hours, one tap to join with your saved name). **‹ Games** at the top of the game
   screen goes back to the list, and the end-of-game box has **Play Another Game**.
   Invite links work even when you're already in another game.
+- **Kickoff times:** a host can set a game's kickoff (Central time) and set games up
+  days ahead. Before kickoff, players can join, look at their hand and chat; cards
+  unlock automatically at kickoff. Games show "Tomorrow 11:00 AM CT · in 1 day 2 h"
+  in the lists, at the top of the game and in the invite. The host can **Start Now**
+  or **Change Time**, and everyone's screen updates. Games without a time start right
+  away, as before. Upcoming games stay in **Upcoming & Live Games** until 10 hours
+  after kickoff.
 - **Re-join:** if you clear your browser, switch phones or lose your progress,
   enter the same game code and name. Your score, hand and deck come
   back exactly as they were. On the same device, refreshing the page reconnects
