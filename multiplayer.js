@@ -8,7 +8,40 @@ class Multiplayer {
         this.channel = null;
     }
 
-    static SESSION_KEY = 'football_mp_session';
+    static SESSION_KEY = 'football_mp_session';     // the game on screen now
+    static SESSIONS_KEY = 'football_mp_sessions';   // every game this browser is in, newest first
+    static MAX_SESSIONS = 12;
+
+    // All the games this browser has joined or hosted.
+    loadSessions() {
+        try {
+            const list = JSON.parse(localStorage.getItem(Multiplayer.SESSIONS_KEY) || '[]');
+            const current = this.loadSavedSession();
+            // Browsers from before the list existed: start it with the current game.
+            if (current && !list.some(s => s.playerId === current.playerId)) list.unshift(current);
+            return list;
+        } catch {
+            return [];
+        }
+    }
+
+    saveSessions(list) {
+        localStorage.setItem(Multiplayer.SESSIONS_KEY, JSON.stringify(list.slice(0, Multiplayer.MAX_SESSIONS)));
+    }
+
+    // Drops a game from this browser's list. The player stays in the game; re-joining
+    // with the same code and name brings it back.
+    forgetSession(playerId) {
+        this.saveSessions(this.loadSessions().filter(s => s.playerId !== playerId));
+        if (this.session && this.session.playerId === playerId) this.leave();
+    }
+
+    // Puts a saved game on screen (no server call; resume() confirms it).
+    useSession(saved) {
+        this.unsubscribe();
+        this.session = { ...saved };
+        localStorage.setItem(Multiplayer.SESSION_KEY, JSON.stringify(this.session));
+    }
 
     loadSavedSession() {
         try {
@@ -26,9 +59,25 @@ class Multiplayer {
             gameCode: row.game_code,
             playerName: row.player_name,
             isHost: Boolean(row.is_host),
-            gameStatus: row.game_status || 'active'
+            gameStatus: row.game_status || 'active',
+            gameName: row.game_name || (this.session && this.session.gameCode === row.game_code
+                ? this.session.gameName : null) || null
         };
         localStorage.setItem(Multiplayer.SESSION_KEY, JSON.stringify(this.session));
+        this.rememberSession(this.session);
+    }
+
+    rememberSession(session) {
+        const list = this.loadSessions().filter(s => s.playerId !== session.playerId && s.gameCode !== session.gameCode);
+        list.unshift({ ...session });
+        this.saveSessions(list);
+    }
+
+    setGameName(name) {
+        if (!this.session) return;
+        this.session.gameName = name;
+        localStorage.setItem(Multiplayer.SESSION_KEY, JSON.stringify(this.session));
+        this.saveSessions(this.loadSessions().map(s => s.playerId === this.session.playerId ? { ...s, gameName: name } : s));
     }
 
     leave() {
@@ -45,7 +94,7 @@ class Multiplayer {
     }
 
     async createGame(name) {
-        const rows = await this.rpc('create_game', { p_name: name || 'Football Cards' });
+        const rows = await this.rpc('create_game', { p_name: (name || '').trim().slice(0, 60) || 'Football Cards' });
         return rows[0].code;
     }
 
@@ -67,6 +116,8 @@ class Multiplayer {
         const rows = await this.rpc('resume_player', { p_player_id: saved.playerId, p_token: saved.token });
         if (!rows.length) {
             localStorage.removeItem(Multiplayer.SESSION_KEY);
+            this.saveSessions(this.loadSessions().filter(s => s.playerId !== saved.playerId));
+            this.session = null;
             return null;
         }
         this.setSession(rows[0]);
@@ -74,11 +125,12 @@ class Multiplayer {
     }
 
     // events: what happened since the last save, for everyone's play-by-play feed.
-    async saveProgress(score, cardsPlayed, finished, state, events = []) {
-        if (!this.session) return;
+    // session: whose save this is (by default the game on screen).
+    async saveProgress(score, cardsPlayed, finished, state, events = [], session = this.session) {
+        if (!session) return;
         const ok = await this.rpc('save_progress', {
-            p_player_id: this.session.playerId,
-            p_token: this.session.token,
+            p_player_id: session.playerId,
+            p_token: session.token,
             p_score: score,
             p_cards_played: cardsPlayed,
             p_finished: finished,
@@ -143,14 +195,44 @@ class Multiplayer {
 
     // Codes of games still being played, newest first (for "Did you mean …?").
     async activeGameCodes() {
+        return (await this.activeGames()).map(r => r.code);
+    }
+
+    // Games still being played, newest first: { code, name, created_at }.
+    // Only games opened in the last 18 hours: a game nobody ended doesn't linger.
+    async activeGames() {
+        const since = new Date(Date.now() - 18 * 3600 * 1000).toISOString();
         const { data, error } = await this.client
             .from('games')
-            .select('code')
+            .select('code, name, created_at')
             .eq('status', 'active')
+            .gte('created_at', since)
             .order('created_at', { ascending: false })
             .limit(50);
         if (error) throw new Error(error.message);
-        return data.map(r => r.code);
+        return data;
+    }
+
+    // Name and status of particular games: { code, name, status }.
+    async gamesByCode(codes) {
+        if (!codes.length) return [];
+        const { data, error } = await this.client
+            .from('games')
+            .select('code, name, status')
+            .in('code', codes);
+        if (error) throw new Error(error.message);
+        return data;
+    }
+
+    // Current scores of particular players: { id, score }.
+    async playerScores(ids) {
+        if (!ids.length) return [];
+        const { data, error } = await this.client
+            .from('players')
+            .select('id, score')
+            .in('id', ids);
+        if (error) throw new Error(error.message);
+        return data;
     }
 
     async fetchLeaderboard() {

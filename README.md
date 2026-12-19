@@ -10,6 +10,14 @@ friends can join with a code and compete on a live leaderboard.
   opens the game with the code already filled in.
 - **Join:** pick **Join a Game** and enter the game code and your name. That's all:
   there is no password.
+- **Several games in a day:** when hosting, give the game a name (e.g. "Iowa vs
+  Tennessee · 11 AM"). It shows in the invite text and at the top of the game. A host
+  can create several games at once and send a different link for each. The start
+  screen lists **Your Games** (every game on this phone: open, see results, or ✕ to
+  remove it from the phone) and **Games Happening Now** (live games from the last 18
+  hours, one tap to join with your saved name). **‹ Games** at the top of the game
+  screen goes back to the list, and the end-of-game box has **Play Another Game**.
+  Invite links work even when you're already in another game.
 - **Re-join:** if you clear your browser, switch phones or lose your progress,
   enter the same game code and name. Your score, hand and deck come
   back exactly as they were. On the same device, refreshing the page reconnects

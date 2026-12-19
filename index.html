@@ -14,23 +14,21 @@
                 <h1>🏈 Football Cards</h1>
             </div>
             
-            <!-- Current multiplayer game (shown when this browser is in one) -->
-            <div id="mp-session-panel" class="setup-info mp-panel" style="display: none;">
-                <div class="mp-session-title">
-                    Game <span class="game-code" id="mp-session-code"></span>
-                    · playing as <strong id="mp-session-name"></strong>
-                </div>
-                <button type="button" class="btn btn-secondary share-invite-btn">📨 Share Invite</button>
-                <div class="button-group">
-                    <button id="mp-continue-btn" class="btn btn-primary">Continue Game</button>
-                    <button id="mp-leave-btn" class="btn btn-secondary">Leave Game</button>
-                </div>
-                <div class="leaderboard" id="welcome-leaderboard"></div>
+            <!-- Games this phone is in (hosted or joined) -->
+            <div id="my-games-panel" class="setup-info mp-panel" style="display: none;">
+                <h3>Your Games</h3>
+                <div id="my-games-list" class="game-list"></div>
+            </div>
+
+            <!-- Everyone's games still being played -->
+            <div id="live-games-panel" class="setup-info mp-panel" style="display: none;">
+                <h3>Games Happening Now</h3>
+                <div id="live-games-list" class="game-list"></div>
             </div>
 
             <!-- Join or host (hidden when multiplayer isn't configured) -->
             <div id="mp-join-panel" class="setup-info mp-panel" style="display: none;">
-                <h3>Play With Friends</h3>
+                <h3>Join or Host a Game</h3>
                 <div class="mode-switch" role="tablist" aria-label="Join or host">
                     <button type="button" class="mode-btn active" data-mode="join" role="tab" aria-selected="true">Join a Game</button>
                     <button type="button" class="mode-btn" data-mode="host" role="tab" aria-selected="false">Host a Game</button>
@@ -43,6 +41,9 @@
                     <div id="code-suggest" class="code-suggest" style="display: none;"></div>
                     <label>Your name
                         <input id="join-name" maxlength="24" placeholder="Name" required>
+                    </label>
+                    <label id="host-title-label" style="display: none;">Name this game (optional)
+                        <input id="host-title" maxlength="60" placeholder="e.g. Iowa vs Tennessee · 11 AM">
                     </label>
                     <button type="submit" id="join-btn" class="btn btn-primary">Join Game</button>
                 </form>
@@ -57,6 +58,10 @@
         <div id="game-screen" class="screen">
             <!-- Sticky scoreboard: always visible while you scroll your cards -->
             <header class="game-bar" id="game-bar">
+                <div id="game-top" class="game-top" style="display: none;">
+                    <button type="button" id="games-btn" class="games-btn" aria-label="Back to your games">‹ Games</button>
+                    <span id="game-title" class="game-title"></span>
+                </div>
                 <div class="bar-row">
                     <div class="bar-score" aria-label="Your score">
                         <span id="current-score">0</span><small id="score-unit">pts</small>
@@ -185,6 +190,7 @@
                 <ul class="rules-list">
                     <li>💬 <b>Feed &amp; Chat</b> shows every play and everyone's messages. Type a message or tap a quick one. Tap someone's line to react; 🚩 means you doubt it happened.</li>
                     <li>🏆 <b>Board</b> has the live scores. 📨 shares the invite link.</li>
+                    <li>🏈 <b>Several games in a day?</b> Tap <b>‹ Games</b> at the top. <b>Your Games</b> lists every game on this phone, and <b>Games Happening Now</b> lets you join another with one tap. Hosts can name each game and run several at once.</li>
                 </ul>
                 <button type="button" id="rules-close-btn" class="btn btn-primary">Got It</button>
             </div>
@@ -230,7 +236,10 @@
                     🏆 NEW PERSONAL BEST!
                 </div>
 
-                <button id="modal-continue-btn" class="btn btn-primary">Continue</button>
+                <div class="button-group">
+                    <button id="modal-continue-btn" class="btn btn-primary">Play Another Game</button>
+                    <button id="modal-results-btn" class="btn btn-secondary">See Final Standings</button>
+                </div>
             </div>
         </div>
     </div>

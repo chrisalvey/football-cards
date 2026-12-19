@@ -121,6 +121,22 @@ class FootballGame {
         return true;
     }
 
+    // Each game this browser is in keeps its own local copy.
+    static localSaveKey(playerId) {
+        return `football_mp_game_${playerId}`;
+    }
+
+    readLocalSave(playerId) {
+        const own = this.readLocal(FootballGame.localSaveKey(playerId));
+        if (own) return own.state;
+        const legacy = this.readLocal(FootballGame.MP_SAVE_KEY);   // one shared slot, before multiple games
+        return legacy && legacy.playerId === playerId ? legacy.state : null;
+    }
+
+    writeLocalSave(playerId, state) {
+        localStorage.setItem(FootballGame.localSaveKey(playerId), JSON.stringify({ playerId, state }));
+    }
+
     readLocal(key) {
         try {
             return JSON.parse(localStorage.getItem(key) || 'null');
@@ -134,8 +150,7 @@ class FootballGame {
         this.version++;
         const state = this.serializeState();
         if (this.mp.session) {
-            localStorage.setItem(FootballGame.MP_SAVE_KEY,
-                JSON.stringify({ playerId: this.mp.session.playerId, state }));
+            this.writeLocalSave(this.mp.session.playerId, state);
             this.syncToServer();
         } else if (this.finished) {
             this.pendingEvents = [];
@@ -152,15 +167,18 @@ class FootballGame {
             this.syncPending = true;
             return;
         }
+        const session = this.mp.session;   // a save always goes to the game it started for
+        if (!session) return;
         this.syncInFlight = true;
         this.setSyncStatus('saving…');
         try {
             do {
+                if (this.mp.session !== session) return;   // switched games: that game saved locally
                 this.syncPending = false;
                 const events = this.pendingEvents.splice(0);
                 try {
                     await this.mp.saveProgress(this.score, this.cardsPlayed, this.finished,
-                                               this.serializeState(), events);
+                                               this.serializeState(), events, session);
                 } catch (err) {
                     this.pendingEvents.unshift(...events);   // send them with the next save
                     throw err;
@@ -206,8 +224,7 @@ class FootballGame {
 
     // Uses whichever copy of the game is newer: this browser's or the server's.
     enterMultiplayerGame(row) {
-        const local = this.readLocal(FootballGame.MP_SAVE_KEY);
-        const localState = local && local.playerId === row.player_id ? local.state : null;
+        const localState = this.readLocalSave(row.player_id);
         const serverState = row.state;
         // Once the host has ended the game, the server's final copy wins.
         const best = row.game_status === 'ended' && serverState ? serverState : [localState, serverState]
@@ -215,6 +232,13 @@ class FootballGame {
             .sort((a, b) => (b.version || 0) - (a.version || 0))[0];
 
         this.resetGameState();
+        this.unread = 0;
+        this.reactingTo = null;
+        this.syncFailed = false;
+        this.syncPending = false;
+        this.lastCatchUp = 0;
+        this.setSyncStatus('');
+        this.updateFeedBadge();
         if (best) {
             this.restoreState(best);
             this.finished = this.finished || row.finished;
@@ -235,6 +259,9 @@ class FootballGame {
         document.body.classList.add('has-tabs');
         this.showTab('cards');
         document.getElementById('game-code-value').textContent = row.game_code;
+        document.getElementById('game-top').style.display = '';
+        this.updateGameTitle();
+        this.loadGameName(row.game_code);
         document.getElementById('game-leaderboard-section').style.display = 'block';
         this.refreshLeaderboard();
         this.subscribeLive();
@@ -255,9 +282,11 @@ class FootballGame {
         const codeInput = document.getElementById('join-code');
         codeInput.required = !host;
         document.getElementById('join-code-label').style.display = host ? 'none' : '';
+        document.getElementById('host-title-label').style.display = host ? '' : 'none';
         document.getElementById('join-btn').textContent = host ? 'Create Game' : 'Join Game';
         document.getElementById('join-hint').textContent = host
-            ? "You'll get a game code and an invite link to send. As host, you end the game at the final whistle."
+            ? "You'll get a game code and an invite link to send. As host, you end the game at the final whistle. " +
+              'You can host several games at once: each one shows up under Your Games.'
             : 'Rejoining? Enter the same game code and name to pick up where you left off.';
     }
 
@@ -317,7 +346,9 @@ class FootballGame {
         const btn = document.getElementById('join-btn');
         btn.disabled = true;
         try {
+            await this.settleSync();   // finish saving the game on screen before switching
             const row = await this.mp.join(code, name, FootballGame.SHARED_PIN);
+            localStorage.setItem('football_player_name', row.player_name || name);
             this.enterMultiplayerGame(row);
             if (row.game_status === 'ended') {
                 this.showMessage(`Game ${row.game_code} is over. Your final score: ${this.score}`, 'info');
@@ -398,10 +429,13 @@ class FootballGame {
         const btn = document.getElementById('join-btn');
         btn.disabled = true;
         try {
-            const code = await this.mp.createGame();
+            const titleEl = document.getElementById('host-title');
+            const title = titleEl.value.trim();
+            const code = await this.mp.createGame(title);
             document.getElementById('join-code').value = code;
             await this.joinGame(code, nameEl.value.trim());
-            this.showMessage(`Game ${code} created — tap 📨 to send the invite to friends!`, 'special');
+            titleEl.value = '';
+            this.showMessage(`${title || `Game ${code}`} created — tap 📨 to send the invite to friends!`, 'special');
         } catch (err) {
             this.showMessage(err.message, 'info');
         } finally {
@@ -423,7 +457,10 @@ class FootballGame {
         const code = this.mp.session && this.mp.session.gameCode;
         if (!code) return;
         const url = this.inviteUrl(code);
-        const text = `Join my Football Cards game! Code: ${code}`;
+        const name = this.gameLabel(this.mp.session);
+        const text = name
+            ? `Join my Football Cards game: ${name} (code ${code})`
+            : `Join my Football Cards game! Code: ${code}`;
         if (navigator.share) {
             try {
                 await navigator.share({ title: 'Football Cards', text, url });
@@ -450,18 +487,116 @@ class FootballGame {
         history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash);
 
         if (!/^[A-Z2-9]{5}$/.test(code) || !this.mp.enabled) return;
-        if (this.mp.session) {
-            if (this.mp.session.gameCode !== code) {
-                this.showMessage(`You're in game ${this.mp.session.gameCode}. Leave it to join ${code}.`, 'info');
-            }
+        // Already in that game on this phone: open it.
+        const mine = this.mp.loadSessions().find(s => s.gameCode === code);
+        if (mine) {
+            this.openGame(mine);
             return;
         }
+        this.showScreen('welcome-screen');
+        this.prefillJoin(code);
+        this.mp.gamesByCode([code]).then(([g]) => {
+            const label = g && this.cleanName(g.name);
+            if (g && g.status === 'ended') {
+                this.showMessage(`Game ${code}${label ? ` (${label})` : ''} is already over.`, 'info');
+            } else {
+                this.showMessage(`You're invited to ${label || `game ${code}`}! ` +
+                    (document.getElementById('join-name').value ? 'Tap Join Game.' : 'Enter your name and tap Join Game.'), 'special');
+            }
+        }).catch(err => console.error(err));
+    }
+
+    // Fills in the Join form: the code, and the name this phone used last time.
+    prefillJoin(code) {
         this.setJoinMode('join');
         document.getElementById('join-code').value = code;
-        const panel = document.getElementById('mp-join-panel');
-        panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        document.getElementById('join-name').focus({ preventScroll: true });
-        this.showMessage(`Invited to game ${code} — enter your name to join.`, 'special');
+        const nameEl = document.getElementById('join-name');
+        if (!nameEl.value) nameEl.value = localStorage.getItem('football_player_name') || '';
+        document.getElementById('mp-join-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        (nameEl.value ? document.getElementById('join-btn') : nameEl).focus({ preventScroll: true });
+    }
+
+    // ---------- Several games on one phone ----------
+
+    // A game's own name, or null when it has the default one.
+    cleanName(name) {
+        const n = (name || '').trim();
+        return n && n !== 'Football Cards' ? n : null;
+    }
+
+    gameLabel(session) {
+        return session ? this.cleanName(session.gameName) : null;
+    }
+
+    async loadGameName(code) {
+        try {
+            const [g] = await this.mp.gamesByCode([code]);
+            if (g && this.mp.session && this.mp.session.gameCode === code) {
+                this.mp.setGameName(g.name);
+                this.updateGameTitle();
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    updateGameTitle() {
+        const s = this.mp.session;
+        document.getElementById('game-title').textContent = s ? (this.gameLabel(s) || `Game ${s.gameCode}`) : '';
+    }
+
+    // Waits for a save on its way, so switching games can't lose it.
+    async settleSync() {
+        if (this.mp.session && (this.syncFailed || this.pendingEvents.length) && !this.syncInFlight) {
+            this.syncToServer();
+        }
+        for (let i = 0; i < 40 && this.syncInFlight; i++) {
+            await new Promise(r => setTimeout(r, 200));
+        }
+        this.pendingEvents = [];   // anything still unsent stays in that game's local save
+    }
+
+    // Opens one of this phone's games.
+    async openGame(saved) {
+        if (this.mp.session && this.mp.session.playerId === saved.playerId) {
+            this.continueGame();
+            return;
+        }
+        await this.settleSync();
+        this.mp.useSession(saved);
+        try {
+            const row = await this.mp.resume();
+            if (!row) {
+                this.showMessage('That game is no longer available on this phone. Re-join it with the code and your name.', 'info');
+                this.leaveScreenState();
+                this.renderWelcome();
+                return;
+            }
+            this.enterMultiplayerGame(row);
+            this.showScreen('game-screen');
+            if (this.finished) this.showTab('board');
+        } catch (err) {
+            console.error(err);
+            this.showMessage('Could not reach the game server. Try again in a moment.', 'info');
+        }
+    }
+
+    // Tap ✕ on a game in the list: take it off this phone.
+    async forgetGame(saved) {
+        const label = this.gameLabel(saved) || `game ${saved.gameCode}`;
+        const live = saved.gameStatus !== 'ended';
+        const yes = await this.askConfirm(`Remove ${label}?`,
+            (live ? 'You stay in the game with your score and cards. ' : '') +
+            `To get it back, join code ${saved.gameCode} with the name ${saved.playerName}.`, 'Remove');
+        if (!yes) return;
+        if (this.mp.session && this.mp.session.playerId === saved.playerId) {
+            await this.settleSync();
+            this.mp.forgetSession(saved.playerId);
+            this.leaveScreenState();
+        } else {
+            this.mp.forgetSession(saved.playerId);
+        }
+        this.renderWelcome();
     }
 
     // ---------- Play-by-play feed ----------
@@ -756,10 +891,9 @@ class FootballGame {
         });
     }
 
-    leaveMultiplayer() {
-        const code = this.mp.session && this.mp.session.gameCode;
+    // Clears the game screen when no game is open.
+    leaveScreenState() {
         this.mp.leave();
-        localStorage.removeItem(FootballGame.MP_SAVE_KEY);
         this.resetGameState();
         document.getElementById('game-code-badge').style.display = 'none';
         document.getElementById('game-leaderboard-section').style.display = 'none';
@@ -774,9 +908,8 @@ class FootballGame {
         document.getElementById('standings-line').style.display = 'none';
         document.body.classList.remove('has-tabs');
         this.showTab('cards');
+        document.getElementById('game-top').style.display = 'none';
         this.updateEndGameButton();
-        this.renderWelcome();
-        this.showMessage(`Left game ${code}. Re-join any time with the same name.`, 'info');
     }
 
     async refreshLeaderboard() {
@@ -825,7 +958,7 @@ class FootballGame {
 
     renderLeaderboard(rows) {
         this.renderStandings(rows);
-        ['welcome-leaderboard', 'game-leaderboard'].forEach(id => {
+        ['game-leaderboard'].forEach(id => {
             const container = document.getElementById(id);
             container.innerHTML = '';
             if (!rows.length) {
@@ -863,16 +996,113 @@ class FootballGame {
         });
     }
 
+    // Start screen: your games, games happening now, and the Join / Host form.
     renderWelcome() {
-        const inGame = Boolean(this.mp.session);
-        document.getElementById('mp-session-panel').style.display = inGame ? 'block' : 'none';
-        document.getElementById('mp-join-panel').style.display = !inGame && this.mp.enabled ? 'block' : 'none';
+        const enabled = this.mp.enabled;
+        document.getElementById('mp-join-panel').style.display = enabled ? 'block' : 'none';
+        const nameEl = document.getElementById('join-name');
+        if (!nameEl.value) nameEl.value = localStorage.getItem('football_player_name') || '';
+        if (!enabled) return;
+        this.renderMyGames(this.mp.loadSessions(), {}, {});
+        this.refreshGameLists();
+    }
 
-        if (inGame) {
-            document.getElementById('mp-session-code').textContent = this.mp.session.gameCode;
-            document.getElementById('mp-session-name').textContent = this.mp.session.playerName;
-            document.getElementById('mp-continue-btn').style.display = this.finished ? 'none' : 'block';
+    // Fetches names, statuses, scores and live games, then redraws both lists.
+    async refreshGameLists() {
+        const seq = (this.listSeq = (this.listSeq || 0) + 1);
+        const sessions = this.mp.loadSessions();
+        try {
+            const [games, scores, live] = await Promise.all([
+                this.mp.gamesByCode(sessions.map(s => s.gameCode)),
+                this.mp.playerScores(sessions.map(s => s.playerId)),
+                this.mp.activeGames()
+            ]);
+            if (seq !== this.listSeq) return;   // a newer refresh is on its way
+            const byCode = Object.fromEntries(games.map(g => [g.code, g]));
+            const scoreById = Object.fromEntries(scores.map(p => [p.id, p.score]));
+            // Keep names and statuses on this phone too, for when the server can't be reached.
+            const updated = sessions.map(s => byCode[s.gameCode]
+                ? { ...s, gameName: byCode[s.gameCode].name, gameStatus: byCode[s.gameCode].status } : s);
+            this.mp.saveSessions(updated);
+            this.renderMyGames(updated, byCode, scoreById);
+            this.renderLiveGames(live.filter(g => !sessions.some(s => s.gameCode === g.code)));
+        } catch (err) {
+            console.error(err);
         }
+    }
+
+    renderMyGames(sessions, byCode, scoreById) {
+        const panel = document.getElementById('my-games-panel');
+        const list = document.getElementById('my-games-list');
+        panel.style.display = sessions.length ? 'block' : 'none';
+        list.innerHTML = '';
+        // Live games first, then finished ones; newest first within each.
+        const ended = s => (byCode[s.gameCode] ? byCode[s.gameCode].status : s.gameStatus) === 'ended';
+        [...sessions].sort((a, b) => ended(a) - ended(b)).forEach(s => {
+            const over = ended(s);
+            const current = this.mp.session && this.mp.session.playerId === s.playerId;
+            const row = document.createElement('div');
+            row.className = 'game-row' + (over ? ' over' : '') + (current ? ' current' : '');
+            const info = document.createElement('div');
+            info.className = 'game-row-info';
+            const title = document.createElement('div');
+            title.className = 'game-row-title';
+            title.textContent = this.cleanName(byCode[s.gameCode] ? byCode[s.gameCode].name : s.gameName) || `Game ${s.gameCode}`;
+            const meta = document.createElement('div');
+            meta.className = 'game-row-meta';
+            const score = scoreById[s.playerId];
+            meta.textContent = [s.gameCode, over ? 'Final' : '🟢 Live', `as ${s.playerName}`,
+                s.isHost ? 'host' : null, score !== undefined ? this.ptsLabel(score) : null].filter(Boolean).join(' · ');
+            info.append(title, meta);
+            const open = document.createElement('button');
+            open.type = 'button';
+            open.className = 'btn ' + (over ? 'btn-secondary' : 'btn-primary') + ' game-row-btn';
+            open.textContent = over ? 'Results' : current ? 'Continue' : 'Open';
+            open.onclick = () => this.openGame(s);
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'game-row-remove';
+            remove.setAttribute('aria-label', 'Remove from this phone');
+            remove.textContent = '✕';
+            remove.onclick = () => this.forgetGame(s);
+            row.append(info, open, remove);
+            list.appendChild(row);
+        });
+    }
+
+    renderLiveGames(games) {
+        const panel = document.getElementById('live-games-panel');
+        const list = document.getElementById('live-games-list');
+        panel.style.display = games.length ? 'block' : 'none';
+        list.innerHTML = '';
+        games.slice(0, 8).forEach(g => {
+            const row = document.createElement('div');
+            row.className = 'game-row';
+            const info = document.createElement('div');
+            info.className = 'game-row-info';
+            const title = document.createElement('div');
+            title.className = 'game-row-title';
+            title.textContent = this.cleanName(g.name) || `Game ${g.code}`;
+            const meta = document.createElement('div');
+            meta.className = 'game-row-meta';
+            meta.textContent = `Code ${g.code}`;
+            info.append(title, meta);
+            const join = document.createElement('button');
+            join.type = 'button';
+            join.className = 'btn btn-primary game-row-btn';
+            join.textContent = 'Join';
+            join.onclick = () => {
+                const name = document.getElementById('join-name').value.trim() || localStorage.getItem('football_player_name');
+                if (name) {
+                    this.joinGame(g.code, name);
+                } else {
+                    this.prefillJoin(g.code);
+                    this.showMessage('Enter your name, then tap Join Game.', 'info');
+                }
+            };
+            row.append(info, join);
+            list.appendChild(row);
+        });
     }
     
     generateCards() {
@@ -1023,8 +1253,17 @@ class FootballGame {
             if (document.visibilityState === 'visible') this.catchUp();
         });
         window.addEventListener('online', () => this.catchUp());
-        document.getElementById('mp-continue-btn').onclick = () => this.continueGame();
-        document.getElementById('mp-leave-btn').onclick = () => this.leaveMultiplayer();
+        document.getElementById('games-btn').onclick = () => {
+            this.showScreen('welcome-screen');
+            this.renderWelcome();
+            window.scrollTo({ top: 0 });
+        };
+        document.getElementById('modal-results-btn').onclick = () => {
+            document.getElementById('end-game-modal').classList.remove('active');
+            this.updateEndGameButton();
+            this.showScreen('game-screen');
+            this.showTab('board');
+        };
         document.getElementById('standings-line').onclick = () => this.showTab('board');
         document.getElementById('ticker').onclick = () => this.showTab('feed');
         document.querySelectorAll('#tab-bar .tab').forEach(tab => {
@@ -1848,8 +2087,7 @@ class FootballGame {
             if (row.state) this.restoreState(row.state);
             this.score = row.score;
             this.finished = true;
-            localStorage.setItem(FootballGame.MP_SAVE_KEY,
-                JSON.stringify({ playerId: row.player_id, state: this.serializeState() }));
+            this.writeLocalSave(row.player_id, this.serializeState());
 
             const handPenalty = this.hand.reduce((total, card) => total + card.points, 0);
             const finalScore = row.score;
@@ -1937,6 +2175,7 @@ class FootballGame {
         this.updateEndGameButton();
         this.showScreen('welcome-screen');
         this.renderWelcome();
+        window.scrollTo({ top: 0 });
     }
     
     showScreen(screenId) {
