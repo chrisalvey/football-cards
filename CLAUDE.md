@@ -5,6 +5,8 @@
   Don't open pull requests or ask the owner to merge: they don't use pull requests.
 - If a change needs a database change, add the file to `supabase/migrations/` and apply it to
   the live Supabase project (football-cards) as part of deploying.
+- Bump `APP_VERSION` in `game.js` with every deploy that changes the app, so open
+  phones offer the update.
 - After deploying, check the live site serves the new code.
 - To review played games (chat feedback, card balance), use the `game-review` skill in
   `.claude/skills/game-review/`. Its reports quote players, so they go in `reports/`, which

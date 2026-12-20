@@ -59,7 +59,10 @@ Judge each card on:
 - **Play rate** (net plays ÷ copies that left a hand). Near 100%: plays easily.
   Under ~50%: it sits in hands. 0% across several draws: a dead card.
 - **Stuck at the end** and the hand penalty (Q4, Q7): which cards make up the
-  hands people are stuck with.
+  hands people are stuck with. (⭐ rare and 🏆 legendary cards are free to hold since
+  2026-12-20, so they score no penalty.)
+- **Trade Deadline** (kind `trade` in game_events, card_trades table): how many per
+  game, and whether chat shows people liked it or felt robbed.
 - **Discards**: a card people throw away is one they don't believe will happen.
 - **Points scored vs how often it happens**: a card's points should rise as the event
   gets rarer. A rare card should be rare in the deck too (1 copy), so it's a jackpot,

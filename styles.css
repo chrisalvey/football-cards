@@ -1865,3 +1865,91 @@ body.has-tabs.undo-showing .message-container {
     opacity: 0.7;
     word-break: break-all;
 }
+
+/* ---------- 🔀 Trade Deadline: a special card with a rainbow border ---------- */
+.card.trade-card {
+    border: 3px solid transparent !important;
+    background:
+        linear-gradient(135deg, rgba(40,30,70,0.96), rgba(25,40,80,0.96)) padding-box,
+        linear-gradient(135deg, #FF4081, #FFD740, #00E5FF, #FF4081) border-box !important;
+    box-shadow: 0 0 12px rgba(255,64,129,0.35);
+}
+
+.tag-trade {
+    background: linear-gradient(90deg, #FF4081, #FFD740);
+    color: #1a1a2e;
+}
+
+.tag-free {
+    background: rgba(255,215,0,0.16);
+    color: #FFE082;
+}
+
+/* ---------- Feed: All / Chat / Plays ---------- */
+.feed-filter {
+    display: flex;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.feed-filter-btn {
+    flex: 1;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.06);
+    color: #fff;
+    border-radius: 999px;
+    padding: 6px 8px;
+    font: inherit;
+    font-size: 0.85em;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.feed-filter-btn.active {
+    background: #4FC3F7;
+    border-color: #4FC3F7;
+    color: #0d1b2a;
+}
+
+/* Chat reads as speech bubbles, so it stands out from plays */
+.feed-item.feed-chat {
+    border-radius: 16px 16px 16px 4px;
+    font-size: 1.02em;
+}
+
+.feed-item.feed-chat.me {
+    border-radius: 16px 16px 4px 16px;
+}
+
+.feed-item:not(.feed-chat) .feed-text {
+    font-size: 0.93em;
+}
+
+/* ---------- New version ready ---------- */
+.update-banner {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: #FFD740;
+    color: #1a1a2e;
+    font-weight: 700;
+    font-size: 0.9em;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.4);
+}
+
+.update-btn {
+    border: none;
+    border-radius: 999px;
+    background: #1a1a2e;
+    color: #FFD740;
+    padding: 5px 14px;
+    font: inherit;
+    cursor: pointer;
+}

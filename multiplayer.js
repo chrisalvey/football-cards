@@ -182,6 +182,18 @@ class Multiplayer {
         });
     }
 
+    // 🔀 Trade Deadline: gives `give` (a card in my saved hand) for a random card from a
+    // random other player. Returns { took, partner }, or null if no one has cards.
+    async tradeCard(give) {
+        const rows = await this.rpc('trade_card', {
+            p_player_id: this.session.playerId,
+            p_token: this.session.token,
+            p_give: give
+        });
+        if (!rows || !rows.length) return null;
+        return { took: rows[0].took, partner: rows[0].partner_name };
+    }
+
     // Posts a chat message to this game's feed; returns its feed event id.
     async sendChat(body) {
         const id = await this.rpc('send_chat', {

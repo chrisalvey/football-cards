@@ -7,6 +7,10 @@
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+    <div id="update-banner" class="update-banner" role="status" style="display: none;">
+        <span>🆕 A new version of Football Cards is ready.</span>
+        <button type="button" id="update-btn" class="update-btn">Update</button>
+    </div>
     <div class="container">
         <!-- Welcome Screen -->
         <div id="welcome-screen" class="screen active">
@@ -157,9 +161,14 @@
                     <div class="quick-chats" aria-label="Quick messages">
                         <button type="button" class="quick-chat">🔥 Let's go!</button>
                         <button type="button" class="quick-chat">😱 No way!</button>
-                        <button type="button" class="quick-chat">🚩 That didn't happen</button>
                         <button type="button" class="quick-chat">😂</button>
                         <button type="button" class="quick-chat">🙏 Need a TD</button>
+                        <button type="button" class="quick-chat">🚩 That didn't happen</button>
+                    </div>
+                    <div class="feed-filter" role="tablist" aria-label="Show">
+                        <button type="button" class="feed-filter-btn active" data-filter="all" role="tab" aria-selected="true">All</button>
+                        <button type="button" class="feed-filter-btn" data-filter="chat" role="tab" aria-selected="false">💬 Chat</button>
+                        <button type="button" class="feed-filter-btn" data-filter="plays" role="tab" aria-selected="false">🏈 Plays</button>
                     </div>
                     <ul id="play-feed" class="play-feed" aria-live="polite"></ul>
                 </div>
@@ -198,22 +207,24 @@
                 <ul class="rules-list">
                     <li><b>Lift a card to see what it will score.</b> The hint shows the points with every bonus, and warns you if it would break your chain.</li>
                     <li><b>Double Next ⚡:</b> your next scoring card counts double.</li>
-                    <li><b>Defensive chain 🔗:</b> play 🛡 defensive cards (Sack, Interception, Fumble Recovery, Blocked Kick, Pick Six, Red Zone Stop) one after another. The 2nd in a row scores 1.5×, the 3rd 2×, the 4th 2.5×, then 3×. Every 3rd in a row adds a bonus (+6, +12…).
-                        <br><b>Offense cards break the chain:</b> Touchdown, Field Goal, First Down, Third Down Conversion, Completed Pass, Running Play, Hail Mary, Two-Point Conversion. Everything else (Punt, Penalty, Timeout, Incomplete Pass, End of Quarter, Coach's Challenge, Safety, action cards) leaves it alone. The 🔗 chip at the top shows your chain.</li>
+                    <li><b>Defensive chain 🔗:</b> play 🛡 defensive cards (Sack, Interception, Fumble Recovery, Blocked Kick, Pick Six, Red Zone Stop) one after another. The 2nd in a row scores 1.5×, the 3rd 2×, the 4th 2.5×, then 3×. Every 2nd in a row adds a bonus (+4, +8…).
+                        <br><b>Only scores break the chain:</b> Touchdown, Field Goal, Hail Mary, Two-Point Conversion. Everything else (runs, passes, first downs, punts, penalties, timeouts, action cards) leaves it alone. The 🔗 chip at the top shows your chain.</li>
                     <li><b>Combo Boost:</b> +3, multiplied by your chain: +5 at 1.5×, +6 at 2×, +8 at 2.5×, +9 at 3×. Save it for after 2+ defensive cards. It doesn't break the chain. <b>Draw Cards:</b> take 2 more cards.</li>
                     <li><b>Every 10th card</b> you play adds +5. The 🎯 chip at the top counts down to the next one.</li>
+                    <li><b>🔀 Trade Deadline</b> (rainbow border): swaps a random card from your hand with a random card from a random player's hand. A gamble, and it can't be undone.</li>
                     <li><b>Discard:</b> tap it, pick a card you don't think will happen, and confirm. That card goes back into your deck and may come back later.</li>
                 </ul>
                 <h4>The end</h4>
                 <ul class="rules-list">
                     <li>The host ends the game at the final whistle with the <b>🏁 End</b> button at the top. <b>📣 Last Call</b> there warns everyone in chat first. After the end, no one can play, and the chat posts everyone's final score.</li>
                     <li><b>Cards left in your hand count against you</b>, by their points. Late in the game, a fresh refill of 7 cards can cost a lot.</li>
+                    <li><b>🎟 Jackpots are free to hold:</b> ⭐ rare and 🏆 legendary cards (Pick Six, Hail Mary, Safety, Coach's Challenge, Blocked Kick, Red Zone Stop, Two-Point Conversion) cost nothing at the end.</li>
                 </ul>
                 <h4>Card rarity</h4>
                 <p class="rarity-row"><span>💎 Uncommon</span><span>⭐ Rare</span><span>🏆 Legendary</span></p>
                 <h4>With friends</h4>
                 <ul class="rules-list">
-                    <li>💬 <b>Feed &amp; Chat</b> shows every play and everyone's messages. Type a message or tap a quick one. Tap someone's line to react; 🚩 means you doubt it happened.</li>
+                    <li>💬 <b>Feed &amp; Chat</b> shows every play and everyone's messages; switch between All, 💬 Chat and 🏈 Plays. Type a message or tap a quick one. Tap someone's line to react; 🚩 means you doubt it happened.</li>
                     <li>🏆 <b>Board</b> has the live scores. 📨 shares the invite link.</li>
                     <li>🏈 <b>Several games?</b> Tap <b>‹ Games</b> at the top. <b>Your Games</b> lists every game on this phone, and <b>Upcoming &amp; Live Games</b> lets you join another with one tap. Hosts can name each game, set its kickoff time (Central), and set up games days ahead.</li>
                     <li>🕐 <b>Before kickoff</b> you can join, look at your hand and chat. Cards unlock at the kickoff time; the host can start early or change the time.</li>

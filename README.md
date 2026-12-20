@@ -47,13 +47,19 @@ friends can join with a code and compete on a live leaderboard.
   ("🔥 Let's go!", "🚩 That didn't happen"…). Messages sit in the feed next to the
   plays, pop up for players on other tabs, and can get reactions too. Up to 200
   characters, at most 5 every 10 seconds. Chat stays open after the game ends.
+  **All / 💬 Chat / 🏈 Plays** above the feed shows just the chat or just the plays.
 - **Lift a card to see what it scores:** the hint shows the points with Double Next,
   chain and milestone bonuses, and warns when a card would break your 🔗 chain.
   Defensive cards are tagged 🛡, and one-time tips explain the chain, Combo Boost,
   Double Next and Swaps the first time you hold one.
-- **Defensive chain:** only offense cards (Touchdown, Field Goal, First Down, Third
-  Down Conversion, Completed Pass, Running Play, Hail Mary, Two-Point Conversion)
-  break it. Punts, penalties, timeouts and other neutral cards don't.
+- **Defensive chain:** each defensive card in a row scores 1.5×, and every 2nd in
+  a row adds a bonus (+4, then +8). Only scores break it (Touchdown, Field Goal,
+  Hail Mary, Two-Point Conversion); everything else, offense included, doesn't.
+- **🔀 Trade Deadline** (special card, rainbow border, 2 per deck, multiplayer
+  only): swaps a random card from your hand with a random card from a random
+  other player's hand. The server makes the swap (`trade_card`), so both hands
+  change at once; the other player gets a pop-up and everyone sees it in the feed.
+  It can't be undone.
 - **🔄 Swap:** for a hand full of cards that won't come up. Each player gets 2 per
   game: the 1st from the start, the 2nd once they go 15 minutes without playing a
   card. The clock starts at their first card (so joining early doesn't count) and
@@ -62,7 +68,8 @@ friends can join with a code and compete on a live leaderboard.
 - **Reactions:** tap anyone's play in the feed to react with 👏 🔥 😂, or 🚩 if you
   don't believe it happened. They get a pop-up.
 - **Ending:** only the host sees **End Game**. After an "are you sure?" check it
-  ends the game for everyone: cards left in each hand count against that player,
+  ends the game for everyone: cards left in each hand count against that player
+  (except ⭐ rare and 🏆 legendary cards, which are free to hold),
   every screen shows its final score, and no one can play or join after that.
   The host also has **🏁 End** in the top bar, with **📣 Send Last Call** (posts a
   warning in chat). When the game ends the chat posts every final score and
@@ -71,10 +78,14 @@ friends can join with a code and compete on a live leaderboard.
   and a button to send the link.
 - **Discard:** tap the Discard card, pick the card to throw back into the deck,
   then confirm.
-- **The deck** (101 cards per player) is the `CARD_TYPES` list in `game.js`. Rare
+- **The deck** (103 cards per player in multiplayer, 101 solo, which has no Trade Deadline) is the `CARD_TYPES` list in `game.js`. Rare
   plays (Safety, Coach's Challenge, Pick Six, Hail Mary, Two-Point Conversion, Red
   Zone Stop) have 1 copy each. Point changes there also apply to games in progress.
   To see how cards are doing in real games, use the `game-review` skill.
+- **Updates:** phones check for a new version every 5 minutes and when the app comes
+  back to the front. On the games list it updates by itself; in a game it shows a
+  yellow **Update** bar, which saves, reloads and goes back to the game. It compares
+  `APP_VERSION` in `game.js`, so **bump `APP_VERSION` with every deploy**.
 - Anyone who types an existing player's name gets that player's game. That's on
   purpose, to keep joining simple. (The database still takes a PIN; the app sends
   the same one, 0000, for everyone.)
