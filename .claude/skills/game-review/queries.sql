@@ -57,8 +57,9 @@ ev as (
            count(*) filter (where kind = 'play') as plays,
            count(*) filter (where kind = 'undo') as undos,
            count(*) filter (where kind = 'discard') as discarded,
+           -- undo events carry the points taken off as a negative number
            coalesce(sum(points) filter (where kind = 'play'), 0)
-             - coalesce(sum(points) filter (where kind = 'undo'), 0) as pts_scored,
+             + coalesce(sum(points) filter (where kind = 'undo'), 0) as pts_scored,
            count(*) filter (where kind = 'play' and detail like '%×%') as multiplied
       from game_events e join reviewed g on g.id = e.game_id
      where e.card is not null
@@ -193,3 +194,28 @@ select g.code,
   from reviewed g join game_events e on e.game_id = g.id
  group by g.code, g.created_at
  order by g.created_at;
+
+
+-- ── Q8. Which deck each player had ──────────────────────────────────────────
+-- A phone that kept an old copy of the game (a tab left open, browser cache) deals
+-- the old deck. Compare these copy counts with CARD_TYPES in game.js; players on an
+-- older deck make the card numbers a mix of old and new rules, so say so.
+with reviewed as (
+    select g.* from games g
+     where g.name not like 'QA %' and g.created_at >= '2000-01-01'
+       and exists (select 1 from game_events e where e.game_id = g.id and e.kind = 'play')
+)
+select g.code, p.name,
+       to_char(p.joined_at at time zone 'America/Chicago', 'Mon DD HH12:MI AM') as joined_ct,
+       count(*) filter (where x->>'name' = 'Safety') as safety,
+       count(*) filter (where x->>'name' in ('Coach''s Challenge', 'Challenge Flag')) as coachs_challenge,
+       count(*) filter (where x->>'name' = 'Sack') as sack,
+       count(*) filter (where x->>'name' = 'Fumble Recovery') as fumble_recovery,
+       max((x->>'points')::int) filter (where x->>'name' = 'Safety') as safety_pts_saved
+  from reviewed g
+  join players p on p.game_id = g.id
+  join player_private pp on pp.player_id = p.id
+  cross join lateral jsonb_array_elements(coalesce(pp.state->'cards', '[]') || coalesce(pp.state->'hand', '[]')
+                                          || coalesce(pp.state->'discardPile', '[]')) x
+ group by g.code, g.created_at, p.name, p.joined_at
+ order by g.created_at, p.joined_at;
