@@ -118,130 +118,6 @@ body {
     margin: 8px 0;
 }
 
-.game-stats {
-    background: rgba(255,255,255,0.1);
-    padding: 15px;
-    border-radius: 12px;
-    margin-bottom: 20px;
-    text-align: center;
-    border: 1px solid rgba(255,255,255,0.2);
-}
-
-.stats-row {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 8px;
-}
-
-.stats-row:last-child {
-    margin-bottom: 0;
-}
-
-.stat-label {
-    opacity: 0.8;
-}
-
-.stat-value {
-    font-weight: 600;
-    color: #4CAF50;
-}
-
-.combo-section {
-    background: rgba(255,215,0,0.1);
-    border: 2px solid #FFD700;
-    border-radius: 12px;
-    padding: 15px;
-    margin-bottom: 20px;
-    text-align: center;
-}
-
-.combo-multiplier {
-    font-size: 1.5em;
-    font-weight: bold;
-    color: #FFD700;
-    margin-bottom: 5px;
-}
-
-.combo-description {
-    font-size: 0.9em;
-    opacity: 0.8;
-}
-
-.milestone-approach-banner {
-    background: linear-gradient(45deg, #ff6b35, #f7931e);
-    border: 2px solid #ff6b35;
-    border-radius: 15px;
-    padding: 15px 20px;
-    margin-bottom: 20px;
-    box-shadow: 0 4px 20px rgba(255,107,53,0.4);
-    animation: milestoneGlow 2s ease-in-out infinite alternate;
-    position: relative;
-    overflow: hidden;
-}
-
-.milestone-approach-banner::before {
-    content: '';
-    position: absolute;
-    top: -2px;
-    left: -100%;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
-    animation: shimmer 2s infinite;
-}
-
-@keyframes milestoneGlow {
-    0% {
-        box-shadow: 0 4px 20px rgba(255,107,53,0.4);
-        transform: scale(1);
-    }
-    100% {
-        box-shadow: 0 6px 30px rgba(255,107,53,0.6);
-        transform: scale(1.02);
-    }
-}
-
-@keyframes shimmer {
-    0% { left: -100%; }
-    100% { left: 100%; }
-}
-
-.milestone-banner-content {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    position: relative;
-    z-index: 1;
-}
-
-.milestone-banner-icon {
-    font-size: 2.5em;
-    animation: bounce 1s ease-in-out infinite alternate;
-}
-
-@keyframes bounce {
-    0% { transform: translateY(0); }
-    100% { transform: translateY(-5px); }
-}
-
-.milestone-banner-text {
-    flex: 1;
-}
-
-.milestone-banner-title {
-    font-size: 1.3em;
-    font-weight: bold;
-    color: #ffffff;
-    text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
-    margin-bottom: 2px;
-}
-
-.milestone-banner-subtitle {
-    font-size: 1em;
-    color: #fff3e0;
-    opacity: 0.95;
-}
-
 .hand-section {
     margin: 20px 0;
 }
@@ -539,10 +415,6 @@ body {
     color: #4CAF50;
 }
 
-.mp-session-title {
-    margin-bottom: 15px;
-}
-
 .game-code {
     font-family: ui-monospace, Menlo, Consolas, monospace;
     font-weight: 700;
@@ -559,22 +431,6 @@ body {
 
 .share-invite-btn {
     margin-bottom: 15px;
-}
-
-.share-invite-small {
-    margin: 0 0 0 8px;
-    padding: 3px 10px;
-    border: 1px solid rgba(255,255,255,0.4);
-    border-radius: 999px;
-    background: rgba(255,255,255,0.12);
-    color: inherit;
-    font: inherit;
-    font-size: 0.85em;
-    cursor: pointer;
-}
-
-.share-invite-small:hover {
-    background: rgba(255,255,255,0.22);
 }
 
 .sync-status {
@@ -626,12 +482,6 @@ body {
 .mp-hint {
     font-size: 0.8em !important;
     opacity: 0.75 !important;
-}
-
-.mp-divider {
-    margin: 10px 0;
-    opacity: 0.6;
-    font-size: 0.85em;
 }
 
 .leaderboard {
@@ -1208,16 +1058,6 @@ body.has-tabs .message-container {
     background: #4CAF50;
     opacity: 1;
     box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-}
-
-.field-hint {
-    font-weight: 400;
-    opacity: 0.7;
-    font-size: 0.95em;
-}
-
-#solo-panel {
-    margin-top: 16px;
 }
 
 .rules-open-btn.btn {

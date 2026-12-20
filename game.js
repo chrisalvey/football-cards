@@ -1,3 +1,11 @@
+// Makes an element: el('p', 'confirm-text', 'Hello').
+function el(tag, className = '', text = '') {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+}
+
 class FootballGame {
     constructor() {
         this.mp = new Multiplayer(window.FOOTBALL_CARDS_CONFIG);
@@ -63,12 +71,10 @@ class FootballGame {
 
     // ---------- Saving and restoring a game in progress ----------
 
-    static SOLO_SAVE_KEY = 'football_solo_game';
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-20.8';
-    static UPDATE_FILES = ['index.html', 'game.js', 'multiplayer.js', 'styles.css', 'config.js'];
+    static APP_VERSION = '2026-12-20.9';
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
     static isJackpot(card) {
@@ -88,7 +94,6 @@ class FootballGame {
         return { id, name, points, type, rarity, category };
     }
 
-    // Cards renamed since a game was saved: old name -> new name.
     // The deck: points and copies of each card (every player gets their own deck).
     // Rare plays get 1 copy and big points, so they're a jackpot rather than a card that clogs your hand.
     static CARD_TYPES = [
@@ -119,6 +124,7 @@ class FootballGame {
         { name: 'Trade Deadline', points: 0, type: 'special', count: 3, rarity: 'uncommon', category: 'trade' }
     ];
 
+    // Cards renamed since a game was saved: old name -> new name.
     static RENAMED = { 'Challenge Flag': "Coach's Challenge" };
 
     // Cards taken out of the game. Saved games drop them when they load.
@@ -200,21 +206,16 @@ class FootballGame {
         }
     }
 
-    // Saves after every play: to this browser always, and to the server in multiplayer.
+    // Saves after every play: to this browser, then to the server.
     persist() {
         this.updateTopUndo();
         this.version++;
-        const state = this.serializeState();
-        if (this.mp.session) {
-            this.writeLocalSave(this.mp.session.playerId, state);
-            this.syncToServer();
-        } else if (this.finished) {
+        if (!this.mp.session) {
             this.pendingEvents = [];
-            localStorage.removeItem(FootballGame.SOLO_SAVE_KEY);
-        } else {
-            this.pendingEvents = [];   // solo: no one to tell
-            localStorage.setItem(FootballGame.SOLO_SAVE_KEY, JSON.stringify(state));
+            return;
         }
+        this.writeLocalSave(this.mp.session.playerId, this.serializeState());
+        this.syncToServer();
     }
 
     // Sends the latest state; if a save is already on its way, sends again once it lands.
@@ -286,7 +287,7 @@ class FootballGame {
     enterMultiplayerGame(row) {
         const localState = this.readLocalSave(row.player_id);
         const serverState = row.state;
-        // Once the host has ended the game, the server's final copy wins.
+        // Once the game has ended, or someone traded with this player, the server's copy wins.
         const tradedMeanwhile = serverState && localState &&
             (Number(serverState.tradeSeq) || 0) > (Number(localState.tradeSeq) || 0);
         const best = (row.game_status === 'ended' || tradedMeanwhile) && serverState ? serverState : [localState, serverState]
@@ -314,7 +315,6 @@ class FootballGame {
         }
         this.displayHand();
         this.updateDisplay();
-        this.updateComboDisplay();
 
         document.getElementById('game-code-badge').style.display = '';
         document.getElementById('tab-bar').style.display = '';
@@ -324,7 +324,6 @@ class FootballGame {
         document.getElementById('game-top').style.display = '';
         this.updateGameTitle();
         this.kickoffAt = FootballGame.kickoffMs(this.mp.session && this.mp.session.kickoffAt);
-        this.wasLocked = this.beforeKickoff();
         this.updateKickoffBanner();
         this.displayHand();
         this.loadGameName(row.game_code);
@@ -354,7 +353,7 @@ class FootballGame {
         if (host && !dateEl.value) dateEl.value = FootballGame.centralDate(Date.now());
         document.getElementById('join-btn').textContent = host ? 'Create Game' : 'Join Game';
         document.getElementById('join-hint').textContent = host
-            ? "You'll get a game code and an invite link to send. As host, you end the game at the final whistle. " +
+            ? "You'll get a game code and an invite link to send. Anyone in the game can end it at the final whistle. " +
               'You can host several games at once: each one shows up under Your Games.'
             : 'Rejoining? Enter the same game code and name to pick up where you left off.';
     }
@@ -783,7 +782,7 @@ class FootballGame {
         try {
             const [g] = await this.mp.gamesByCode([code]);
             if (g && this.mp.session && this.mp.session.gameCode === code) {
-                this.mp.setGameName(g.name);
+                this.mp.updateSession({ gameName: g.name });
                 this.updateGameTitle();
                 this.setKickoff(g.kickoff_at);
             }
@@ -853,8 +852,9 @@ class FootballGame {
 
     // ---------- Play-by-play feed ----------
 
-    static LEGENDARY = new Set(['Pick Six', 'Hail Mary']);
-    static DEFENSIVE = new Set(['Interception', 'Sack', 'Fumble Recovery', 'Pick Six', 'Blocked Kick', 'Red Zone Stop']);
+    // Feed icons: 🌟 for legendary cards, 🛡️ for defensive ones.
+    static LEGENDARY = new Set(FootballGame.CARD_TYPES.filter(t => t.rarity === 'legendary').map(t => t.name));
+    static DEFENSIVE = new Set(FootballGame.CARD_TYPES.filter(t => t.category === 'defensive' || t.type === 'defensive').map(t => t.name));
 
     queueEvent(kind, card, points, detail = '') {
         if (!this.mp.session) return;
@@ -1021,7 +1021,11 @@ class FootballGame {
     // "🥇", "🥈", "🥉", then "4th", "5th"...
     static placeLabel(place) {
         const n = Number(place);
-        if (n >= 1 && n <= 3) return ['🥇', '🥈', '🥉'][n - 1];
+        return n >= 1 && n <= 3 ? ['🥇', '🥈', '🥉'][n - 1] : FootballGame.ordinal(n);
+    }
+
+    // 1st, 2nd, 3rd, 4th, 11th, 12th, 21st...
+    static ordinal(n) {
         const suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th';
         return `${n}${suffix}`;
     }
@@ -1223,10 +1227,7 @@ class FootballGame {
             el.style.display = 'none';
             return;
         }
-        const ordinal = n => {
-            const v = n % 100;
-            return n + (['th', 'st', 'nd', 'rd'][(v - 20) % 10] || ['th', 'st', 'nd', 'rd'][v] || 'th');
-        };
+        const ordinal = FootballGame.ordinal;
         const rank = 1 + rows.filter(r => r.score > me.score).length;
         const tied = rows.some(r => r.id !== me.id && r.score === me.score);
 
@@ -1252,41 +1253,21 @@ class FootballGame {
 
     renderLeaderboard(rows) {
         this.renderStandings(rows);
-        ['game-leaderboard'].forEach(id => {
-            const container = document.getElementById(id);
-            container.innerHTML = '';
-            if (!rows.length) {
-                const empty = document.createElement('div');
-                empty.className = 'leaderboard-empty';
-                empty.textContent = 'No players yet';
-                container.appendChild(empty);
-                return;
-            }
-            rows.forEach((row, i) => {
-                const div = document.createElement('div');
-                div.className = 'leaderboard-row';
-                if (this.mp.session && row.id === this.mp.session.playerId) div.classList.add('me');
-
-                const rank = document.createElement('span');
-                rank.className = 'leaderboard-rank';
-                // Tied scores share a rank (1, 2, 2, 4), matching the standings line.
-                rank.textContent = 1 + rows.filter(r => r.score > row.score).length;
-
-                const name = document.createElement('span');
-                name.className = 'leaderboard-name';
-                name.textContent = row.name;
-                const meta = document.createElement('div');
-                meta.className = 'leaderboard-meta';
-                meta.textContent = `${row.cards_played} cards${row.finished ? ' · final' : ''}`;
-                name.appendChild(meta);
-
-                const score = document.createElement('span');
-                score.className = 'leaderboard-score';
-                score.textContent = row.score;
-
-                div.append(rank, name, score);
-                container.appendChild(div);
-            });
+        const container = document.getElementById('game-leaderboard');
+        container.innerHTML = '';
+        if (!rows.length) {
+            container.appendChild(el('div', 'leaderboard-empty', 'No players yet'));
+            return;
+        }
+        rows.forEach(row => {
+            const div = el('div', 'leaderboard-row');
+            if (this.mp.session && row.id === this.mp.session.playerId) div.classList.add('me');
+            // Tied scores share a rank (1, 2, 2, 4), matching the standings line.
+            const rank = el('span', 'leaderboard-rank', String(1 + rows.filter(r => r.score > row.score).length));
+            const name = el('span', 'leaderboard-name', row.name);
+            name.appendChild(el('div', 'leaderboard-meta', `${row.cards_played} cards${row.finished ? ' · final' : ''}`));
+            div.append(rank, name, el('span', 'leaderboard-score', String(row.score)));
+            container.appendChild(div);
         });
     }
 
@@ -1414,11 +1395,8 @@ class FootballGame {
     }
     
     generateCards() {
-        // Trade Deadline needs other players: multiplayer decks only.
-        const cardTypes = FootballGame.CARD_TYPES.filter(t => t.name !== 'Trade Deadline' || this.mp.session);
-        
         const deck = [];
-        cardTypes.forEach(cardType => {
+        FootballGame.CARD_TYPES.forEach(cardType => {
             for (let i = 0; i < cardType.count; i++) {
                 deck.push({
                     id: `${cardType.name.toLowerCase().replace(/[^a-z]/g, '_')}_${i}`,
@@ -1486,7 +1464,7 @@ class FootballGame {
                 type: 'special',
                 rarity: 'uncommon',
                 category: 'special',
-                description: 'Choose one card from your hand to return to the deck (one-time use)'
+                description: this.getCardDescription('Discard')
             });
             this.hasStarterDiscardCard = true;
         }
@@ -1605,7 +1583,7 @@ class FootballGame {
         document.querySelectorAll('.share-invite-btn').forEach(btn => {
             btn.onclick = () => this.showInviteModal();
         });
-        document.getElementById('host-end-btn').onclick = () => this.showHostMenu();
+        document.getElementById('host-end-btn').onclick = () => this.showEndMenu();
         document.getElementById('top-undo-btn').onclick = () => this.undoLastPlay();
     }
 
@@ -1636,51 +1614,68 @@ class FootballGame {
         }
     }
 
+    // Pop-ups. makeModal opens an empty box; tapping outside it closes it, unless sticky.
+    makeModal(id, boxClass = '', sticky = false) {
+        document.getElementById(id)?.remove();
+        const modal = el('div', 'modal-overlay active');
+        modal.id = id;
+        const box = el('div', `modal-content ${boxClass}`.trim());
+        modal.appendChild(box);
+        const close = () => modal.remove();
+        if (!sticky) modal.onclick = (e) => { if (e.target === modal) close(); };
+        document.body.appendChild(modal);
+        return { box, close };
+    }
+
+    button(label, cls, onclick) {
+        const btn = el('button', `btn ${cls}`, label);
+        btn.type = 'button';
+        btn.onclick = onclick;
+        return btn;
+    }
+
+    buttonGroup(...buttons) {
+        const group = el('div', 'button-group');
+        group.append(...buttons);
+        return group;
+    }
+
+    // A card in a Discard or Swap list: tap to pick it.
+    pickRow(card, role) {
+        const row = el('div', 'discard-card swap-pick');
+        row.setAttribute('role', role);
+        row.setAttribute('aria-checked', 'false');
+        row.tabIndex = 0;
+        const head = el('div', 'card-header');
+        head.append(el('span', 'card-name', card.name), el('span', 'card-points', card.points ? this.ptsLabel(card.points) : 'Special'));
+        row.appendChild(head);
+        return row;
+    }
+
     // A pop-up, once per new version, asking to reload. "Later" leaves the yellow bar up.
     showUpdatePrompt(version) {
         if (localStorage.getItem('fc_update_prompt') === version) return;
         localStorage.setItem('fc_update_prompt', version);
-        document.getElementById('update-prompt')?.remove();
-        const modal = document.createElement('div');
-        modal.className = 'modal-overlay active';
-        modal.id = 'update-prompt';
-        const box = document.createElement('div');
-        box.className = 'modal-content confirm-content';
-        const title = document.createElement('div');
-        title.className = 'modal-title confirm-title';
-        title.textContent = '🆕 Football Cards was updated';
-        const text = document.createElement('p');
-        text.className = 'confirm-text';
-        text.textContent = 'Reload the page to get the latest version. Your cards and score are saved, ' +
-            'and you\'ll come straight back to this game.';
-        const versions = document.createElement('p');
-        versions.className = 'app-version';
-        versions.textContent = `Your version: ${FootballGame.APP_VERSION} · New version: ${version}`;
-        const reload = document.createElement('button');
-        reload.className = 'btn btn-primary';
-        reload.textContent = '🔄 Reload now';
-        reload.onclick = () => { modal.remove(); this.applyUpdate(); };
-        const later = document.createElement('button');
-        later.className = 'btn btn-secondary';
-        later.textContent = 'Later';
-        later.onclick = () => modal.remove();
-        const buttons = document.createElement('div');
-        buttons.className = 'button-group';
-        buttons.append(reload, later);
-        box.append(title, text, versions, buttons);
-        modal.append(box);
-        document.body.append(modal);
+        const { box, close } = this.makeModal('update-prompt', 'confirm-content', true);
+        box.append(
+            el('div', 'modal-title confirm-title', '🆕 Football Cards was updated'),
+            el('p', 'confirm-text', 'Reload the page to get the latest version. Your cards and score are saved, ' +
+                'and you\'ll come straight back to this game.'),
+            el('p', 'app-version', `Your version: ${FootballGame.APP_VERSION} · New version: ${version}`),
+            this.buttonGroup(
+                this.button('🔄 Reload now', 'btn-primary', () => { close(); this.applyUpdate(); }),
+                this.button('Later', 'btn-secondary', close)));
     }
 
-    // Saves, refreshes the browser's copy of every file, then reloads.
+    // Saves, gets a fresh copy of the page, then reloads. The page names each file with
+    // ?v=<version>, so the new page brings the new files with it.
     async applyUpdate() {
         const btn = document.getElementById('update-btn');
         btn.disabled = true;
         btn.textContent = 'Updating…';
         if (this.mp.session) await this.waitForSave();
-        const page = window.location.pathname.endsWith('/') ? [window.location.pathname] : [];
         if (document.getElementById('game-screen').classList.contains('active')) sessionStorage.setItem('fc_back_to_game', '1');
-        await Promise.all([...page, ...FootballGame.UPDATE_FILES].map(f => fetch(f, { cache: 'reload' }).catch(() => null)));
+        await fetch(window.location.pathname, { cache: 'reload' }).catch(() => null);
         window.location.reload();
     }
 
@@ -1760,52 +1755,22 @@ class FootballGame {
 
     // Cards that just arrived by trade get a "🔀 New from …" tag until they're played.
     markTradedIn(id, from) {
-        if (!this.tradedIn) this.tradedIn = new Map();
         this.tradedIn.set(id, from);
     }
 
     // The big "what just happened" box for a trade: lost card → new card. Needs a tap.
     showTradeDialog(title, text, lost, got) {
-        document.getElementById('trade-dialog')?.remove();
-        const modal = document.createElement('div');
-        modal.className = 'modal-overlay active';
-        modal.id = 'trade-dialog';
-        const box = document.createElement('div');
-        box.className = 'modal-content trade-dialog';
-        const h = document.createElement('div');
-        h.className = 'modal-title';
-        h.textContent = title;
-        const p = document.createElement('p');
-        p.className = 'confirm-text';
-        p.textContent = text;
-        const swap = document.createElement('div');
-        swap.className = 'trade-swap';
+        const { box, close } = this.makeModal('trade-dialog', 'trade-dialog', true);
         const side = (label, card, cls) => {
-            const d = document.createElement('div');
-            d.className = 'trade-side ' + cls;
-            const l = document.createElement('div');
-            l.className = 'trade-label';
-            l.textContent = label;
-            const n = document.createElement('div');
-            n.className = 'trade-card-name';
-            n.textContent = card ? card.name : '?';
-            const pts = document.createElement('div');
-            pts.className = 'trade-card-pts';
-            pts.textContent = card ? (card.points ? this.ptsLabel(card.points) : 'Special') : '';
-            d.append(l, n, pts);
+            const d = el('div', `trade-side ${cls}`);
+            d.append(el('div', 'trade-label', label), el('div', 'trade-card-name', card ? card.name : '?'),
+                el('div', 'trade-card-pts', card ? (card.points ? this.ptsLabel(card.points) : 'Special') : ''));
             return d;
         };
-        const arrow = document.createElement('div');
-        arrow.className = 'trade-arrow';
-        arrow.textContent = '➜';
-        swap.append(side('You lost', lost, 'lost'), arrow, side('You got', got, 'got'));
-        const ok = document.createElement('button');
-        ok.className = 'btn btn-primary';
-        ok.textContent = 'Got it';
-        ok.onclick = () => modal.remove();
-        box.append(h, p, swap, ok);
-        modal.append(box);
-        document.body.append(modal);
+        const swap = el('div', 'trade-swap');
+        swap.append(side('You lost', lost, 'lost'), el('div', 'trade-arrow', '➜'), side('You got', got, 'got'));
+        box.append(el('div', 'modal-title', title), el('p', 'confirm-text', text), swap,
+            this.button('Got it', 'btn-primary', close));
     }
 
     // Someone traded with me: fetch my hand as the server has it now.
@@ -1828,7 +1793,6 @@ class FootballGame {
             this.writeLocalSave(row.player_id, this.serializeState());
             this.displayHand();
             this.updateDisplay();
-            this.updateComboDisplay();
             if (!lost.length && !got.length) {
                 if (!quiet) this.showMessage('🔀 Someone traded cards with you.', 'special');
                 return;
@@ -1846,52 +1810,29 @@ class FootballGame {
         }
     }
 
-    // ---------- Host: 📣 Last Call and 🏁 End, from the top bar ----------
+    // ---------- 📣 Last Call and 🏁 End, from the top bar (anyone can) ----------
 
     static LAST_CALL = '📣 Last call! Play your last cards now. The game ends in about 2 minutes.';
 
-    showHostMenu() {
+    showEndMenu() {
         if (this.finished || !this.mp.session) return;
-        document.getElementById('host-menu')?.remove();
-        const modal = document.createElement('div');
-        modal.className = 'modal-overlay active';
-        modal.id = 'host-menu';
-        const box = document.createElement('div');
-        box.className = 'modal-content confirm-content';
-        const title = document.createElement('div');
-        title.className = 'modal-title confirm-title';
-        title.textContent = 'Wrap up the game';
-        const text = document.createElement('p');
-        text.className = 'confirm-text';
-        text.textContent = 'Send a last call so everyone can play their final cards, then end the game. ' +
-            'Ending posts every final score in the chat.';
-        const call = document.createElement('button');
-        call.className = 'btn btn-primary';
-        call.textContent = '📣 Send Last Call';
-        call.onclick = async () => {
+        const { box, close } = this.makeModal('host-menu', 'confirm-content');
+        const call = this.button('📣 Send Last Call', 'btn-primary', async () => {
             call.disabled = true;
             if (await this.sendChat(FootballGame.LAST_CALL)) {
-                modal.remove();
+                close();
                 this.showMessage('📣 Last call sent to everyone.', 'success');
             } else {
                 call.disabled = false;
             }
-        };
-        const end = document.createElement('button');
-        end.className = 'btn btn-danger';
-        end.textContent = '🏁 End Game for Everyone';
-        end.onclick = () => { modal.remove(); this.confirmEndGame(); };
-        const cancel = document.createElement('button');
-        cancel.className = 'btn btn-secondary';
-        cancel.textContent = 'Keep Playing';
-        cancel.onclick = () => modal.remove();
-        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
-        const buttons = document.createElement('div');
-        buttons.className = 'button-group';
-        buttons.append(call, end, cancel);
-        box.append(title, text, buttons);
-        modal.appendChild(box);
-        document.body.appendChild(modal);
+        });
+        box.append(
+            el('div', 'modal-title confirm-title', 'Wrap up the game'),
+            el('p', 'confirm-text', 'Send a last call so everyone can play their final cards, then end the game. ' +
+                'Ending posts every final score in the chat.'),
+            this.buttonGroup(call,
+                this.button('🏁 End Game for Everyone', 'btn-danger', () => { close(); this.confirmEndGame(); }),
+                this.button('Keep Playing', 'btn-secondary', close)));
     }
 
     // ---------- Invite: QR code to scan, or send the link ----------
@@ -1915,45 +1856,19 @@ class FootballGame {
     showInviteModal() {
         const session = this.mp.session;
         if (!session) return;
-        document.getElementById('invite-modal')?.remove();
         const url = this.inviteUrl(session.gameCode);
-        const modal = document.createElement('div');
-        modal.className = 'modal-overlay active';
-        modal.id = 'invite-modal';
-        const box = document.createElement('div');
-        box.className = 'modal-content invite-content';
-        const title = document.createElement('div');
-        title.className = 'modal-title';
-        title.textContent = 'Invite Friends';
-        const name = document.createElement('p');
-        name.className = 'invite-game';
-        name.textContent = [this.gameLabel(session), `code ${session.gameCode}`].filter(Boolean).join(' · ');
-        const qr = document.createElement('div');
-        qr.className = 'invite-qr';
+        const { box, close } = this.makeModal('invite-modal', 'invite-content');
+        const qr = el('div', 'invite-qr', 'Loading QR code…');
         qr.setAttribute('role', 'img');
         qr.setAttribute('aria-label', `QR code for the invite link to game ${session.gameCode}`);
-        qr.textContent = 'Loading QR code…';
-        const hint = document.createElement('p');
-        hint.className = 'invite-hint';
-        hint.textContent = 'In the same room? Have them point their phone camera at this code.';
-        const link = document.createElement('p');
-        link.className = 'invite-link';
-        link.textContent = url;
-        const send = document.createElement('button');
-        send.className = 'btn btn-primary';
-        send.textContent = '📨 Send Invite Link';
-        send.onclick = () => this.shareInvite();
-        const close = document.createElement('button');
-        close.className = 'btn btn-secondary';
-        close.textContent = 'Close';
-        close.onclick = () => modal.remove();
-        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
-        const buttons = document.createElement('div');
-        buttons.className = 'button-group';
-        buttons.append(send, close);
-        box.append(title, name, qr, hint, link, buttons);
-        modal.appendChild(box);
-        document.body.appendChild(modal);
+        const hint = el('p', 'invite-hint', 'In the same room? Have them point their phone camera at this code.');
+        box.append(
+            el('div', 'modal-title', 'Invite Friends'),
+            el('p', 'invite-game', [this.gameLabel(session), `code ${session.gameCode}`].filter(Boolean).join(' · ')),
+            qr, hint, el('p', 'invite-link', url),
+            this.buttonGroup(
+                this.button('📨 Send Invite Link', 'btn-primary', () => this.shareInvite()),
+                this.button('Close', 'btn-secondary', close)));
         this.loadQrLib().then(make => {
             const code = make(0, 'M');
             code.addData(url);
@@ -1964,11 +1879,10 @@ class FootballGame {
             hint.textContent = 'Send them the link below.';
         });
     }
-    
+
     continueGame() {
         this.displayHand();
         this.updateDisplay();
-        this.updateComboDisplay();
         this.showScreen('game-screen');
     }
     
@@ -2014,9 +1928,8 @@ class FootballGame {
         // Remember what this play drew, so Undo can put those cards back.
         this.playHistory[this.playHistory.length - 1].drawn =
             this.hand.filter(c => !handBefore.has(c.id)).map(c => c.id);
-        this.displayHand();
-        this.updateDisplay();
         this.checkMilestoneBonus();
+        this.displayHand();
         this.updateDisplay();
         this.persist();
     }
@@ -2050,8 +1963,6 @@ class FootballGame {
                 this.handleActionCard(card, preview);
                 break;
         }
-        
-        this.updateComboDisplay();
     }
     
     handleScoringCard(card, preview) {
@@ -2060,8 +1971,8 @@ class FootballGame {
         
         let message = `${card.name} for ${points} point${Math.abs(points) === 1 ? '' : 's'}!`;
         if (multiplier > 1) {
-            message += ` (${+multiplier.toFixed(1)}× multiplier!)`;
-            this.lastPlayDetail = `${+multiplier.toFixed(1)}×`;
+            message += ` (${multiplier}× Double Next!)`;
+            this.lastPlayDetail = `${multiplier}×`;
         }
         if (card.rarity === 'legendary') {
             message = `🌟 LEGENDARY! ${message}`;
@@ -2132,66 +2043,38 @@ class FootballGame {
             this.showMessage('No other cards to discard!', 'info');
             return;
         }
-        document.getElementById('discard-modal')?.remove();
         let chosen = null;
-        const modal = document.createElement('div');
-        modal.className = 'modal-overlay active';
-        modal.id = 'discard-modal';
-        const box = document.createElement('div');
-        box.className = 'modal-content';
-        const title = document.createElement('h3');
-        title.textContent = '🗑️ Discard a Card';
-        const sub = document.createElement('p');
-        sub.className = 'swap-sub';
-        sub.textContent = 'Pick the card you don\'t think will happen. It goes back into the deck, and this Discard card is used up.';
-        const grid = document.createElement('div');
-        grid.className = 'discard-cards-grid';
+        const { box, close } = this.makeModal('discard-modal');
+        const grid = el('div', 'discard-cards-grid');
         grid.setAttribute('role', 'radiogroup');
-        const go = document.createElement('button');
-        go.className = 'btn btn-danger';
+        const go = this.button('', 'btn-danger', () => {
+            if (!chosen) return;
+            const target = this.hand.findIndex(c => c.id === chosen.id);
+            const discardIndex = this.hand.findIndex(c => c.id === discardCard.id);
+            close();
+            if (target >= 0 && discardIndex >= 0) this.discardCard(target, discardIndex);
+        });
         const refresh = () => {
             go.disabled = !chosen;
             go.textContent = chosen ? `Discard ${chosen.name}` : 'Pick a card';
         };
         others.forEach(card => {
-            const el = document.createElement('div');
-            el.className = 'discard-card swap-pick';
-            el.setAttribute('role', 'radio');
-            el.setAttribute('aria-checked', 'false');
-            el.tabIndex = 0;
-            el.innerHTML = '<div class="card-header"><span class="card-name"></span><span class="card-points"></span></div>';
-            el.querySelector('.card-name').textContent = card.name;
-            el.querySelector('.card-points').textContent = card.points ? this.ptsLabel(card.points) : 'Special';
-            el.onclick = () => {
+            const row = this.pickRow(card, 'radio');
+            row.onclick = () => {
                 chosen = chosen && chosen.id === card.id ? null : card;
-                grid.querySelectorAll('.swap-pick').forEach(row => {
-                    const on = row === el && Boolean(chosen);
-                    row.classList.toggle('picked', on);
-                    row.setAttribute('aria-checked', String(on));
+                grid.querySelectorAll('.swap-pick').forEach(r => {
+                    const on = r === row && Boolean(chosen);
+                    r.classList.toggle('picked', on);
+                    r.setAttribute('aria-checked', String(on));
                 });
                 refresh();
             };
-            grid.appendChild(el);
+            grid.appendChild(row);
         });
-        const cancel = document.createElement('button');
-        cancel.className = 'btn btn-secondary';
-        cancel.textContent = 'Cancel';
-        cancel.onclick = () => modal.remove();
-        go.onclick = () => {
-            if (!chosen) return;
-            const target = this.hand.findIndex(c => c.id === chosen.id);
-            const discardIndex = this.hand.findIndex(c => c.id === discardCard.id);
-            modal.remove();
-            if (target >= 0 && discardIndex >= 0) this.discardCard(target, discardIndex);
-        };
-        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
         refresh();
-        const buttons = document.createElement('div');
-        buttons.className = 'button-group';
-        buttons.append(go, cancel);
-        box.append(title, sub, grid, buttons);
-        modal.appendChild(box);
-        document.body.appendChild(modal);
+        box.append(el('h3', '', '🗑️ Discard a Card'),
+            el('p', 'swap-sub', 'Pick the card you don\'t think will happen. It goes back into the deck, and this Discard card is used up.'),
+            grid, this.buttonGroup(go, this.button('Cancel', 'btn-secondary', close)));
     }
 
     discardCard(cardToDiscardIndex, discardCardIndex) {
@@ -2211,8 +2094,6 @@ class FootballGame {
         // Put discarded card back into deck
         this.cards.push(cardToDiscard);
         this.cards = this.shuffleDeck(this.cards);
-        
-        document.getElementById('discard-modal')?.remove();
         
         this.idleSince = Date.now();
         // Undo can't reach back past a Discard: the hand it would restore no longer exists.
@@ -2292,68 +2173,36 @@ class FootballGame {
     showSwapModal() {
         if (this.finished || this.swaps < 1 || !this.hand.length || this.beforeKickoff()) return;
         const chosen = new Set();
-        const modal = document.createElement('div');
-        modal.className = 'modal-overlay active';
-        modal.id = 'swap-modal';
-        const box = document.createElement('div');
-        box.className = 'modal-content';
-        const title = document.createElement('h3');
-        title.textContent = '🔄 Swap Cards';
-        const sub = document.createElement('p');
-        sub.className = 'swap-sub';
-        sub.textContent = 'Pick the cards you want to trade in. They go back into the deck and you get the same number of new cards. ' +
-            (this.swaps === 1 ? 'Uses your only Swap.' : `Uses 1 of your ${this.swaps} Swaps.`);
-        const grid = document.createElement('div');
-        grid.className = 'discard-cards-grid';
-        const go = document.createElement('button');
-        go.className = 'btn btn-primary';
+        const { box, close } = this.makeModal('swap-modal');
+        const grid = el('div', 'discard-cards-grid');
+        const go = this.button('', 'btn-primary', () => {
+            close();
+            this.swapCards([...chosen]);
+        });
         const refresh = () => {
             go.disabled = chosen.size === 0;
             go.textContent = chosen.size ? `Swap ${chosen.size} card${chosen.size === 1 ? '' : 's'}` : 'Pick cards to swap';
         };
-        this.hand.forEach(card => {
-            const el = document.createElement('div');
-            el.className = 'discard-card swap-pick';
-            el.setAttribute('role', 'checkbox');
-            el.setAttribute('aria-checked', 'false');
-            el.innerHTML = `<div class="card-header"><span class="card-name"></span><span class="card-points"></span></div>`;
-            el.querySelector('.card-name').textContent = card.name;
-            el.querySelector('.card-points').textContent = card.points ? this.ptsLabel(card.points) : 'Special';
-            el.onclick = () => {
-                if (chosen.has(card.id)) chosen.delete(card.id); else chosen.add(card.id);
-                el.classList.toggle('picked', chosen.has(card.id));
-                el.setAttribute('aria-checked', String(chosen.has(card.id)));
-                refresh();
-            };
-            grid.appendChild(el);
+        const pick = (row, card, on) => {
+            if (on) chosen.add(card.id); else chosen.delete(card.id);
+            row.classList.toggle('picked', on);
+            row.setAttribute('aria-checked', String(on));
+        };
+        const rows = this.hand.map(card => {
+            const row = this.pickRow(card, 'checkbox');
+            row.onclick = () => { pick(row, card, !chosen.has(card.id)); refresh(); };
+            grid.appendChild(row);
+            return [row, card];
         });
-        const all = document.createElement('button');
-        all.className = 'btn btn-secondary';
-        all.textContent = 'Pick whole hand';
-        all.onclick = () => {
-            grid.querySelectorAll('.swap-pick').forEach((el, i) => {
-                chosen.add(this.hand[i].id);
-                el.classList.add('picked');
-                el.setAttribute('aria-checked', 'true');
-            });
+        const all = this.button('Pick whole hand', 'btn-secondary', () => {
+            rows.forEach(([row, card]) => pick(row, card, true));
             refresh();
-        };
-        const cancel = document.createElement('button');
-        cancel.className = 'btn btn-secondary';
-        cancel.textContent = 'Cancel';
-        cancel.onclick = () => modal.remove();
-        go.onclick = () => {
-            modal.remove();
-            this.swapCards([...chosen]);
-        };
+        });
         refresh();
-        const buttons = document.createElement('div');
-        buttons.className = 'button-group';
-        buttons.append(go, all, cancel);
-        box.append(title, sub, grid, buttons);
-        modal.appendChild(box);
-        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
-        document.body.appendChild(modal);
+        box.append(el('h3', '', '🔄 Swap Cards'),
+            el('p', 'swap-sub', 'Pick the cards you want to trade in. They go back into the deck and you get the same number of new cards. ' +
+                (this.swaps === 1 ? 'Uses your only Swap.' : `Uses 1 of your ${this.swaps} Swaps.`)),
+            grid, this.buttonGroup(go, all, this.button('Cancel', 'btn-secondary', close)));
     }
 
     swapCards(ids) {
@@ -2441,7 +2290,6 @@ class FootballGame {
         
         this.displayHand();
         this.updateDisplay();
-        this.updateComboDisplay();
         this.hideUndoBar();
         this.liftedId = null;
         this.showMessage(`↶ Undid ${lastPlay.card.name}`, 'info');
@@ -2580,7 +2428,7 @@ class FootballGame {
             tags.push(`<span class="card-tag tag-combo">⚡ ${this.comboMultiplier}×</span>`);
         }
         if (card.name === 'Trade Deadline') tags.push('<span class="card-tag tag-trade">🔀 Special · random swap</span>');
-        const tradedFrom = this.tradedIn && this.tradedIn.get(card.id);
+        const tradedFrom = this.tradedIn.get(card.id);
         if (tradedFrom) {
             cardDiv.classList.add('traded-in');
             tags.push(`<span class="card-tag tag-trade">🔀 New from ${this.escapeHtml(tradedFrom)}</span>`);
@@ -2632,7 +2480,7 @@ class FootballGame {
         document.getElementById('next-milestone').textContent = `+5 in ${toGo} cards`;
         this.updateSwapButton();
         this.updateTopUndo();
-        
+        this.updateComboDisplay();
         this.checkMilestoneApproach();
     }
     
@@ -2674,16 +2522,7 @@ class FootballGame {
 
     async confirmEndGame() {
         if (this.finished) return;
-        const session = this.mp.session;
-
-        if (!session) {
-            const yes = await this.askConfirm('⚠️ ARE YOU SURE?',
-                'This ends your game. Cards left in your hand count against your score. This can\'t be undone.',
-                'Yes, end my game', true);
-            if (yes) this.endGame();
-            return;
-        }
-
+        if (!this.mp.session) return;
         const yes = await this.askConfirm('⚠️ ARE YOU SURE?',
             'This ends the game for EVERYONE, right now. Every final score is locked in, cards left in ' +
             'each hand count against them, and no one can play another card. This can\'t be undone.',
@@ -2703,10 +2542,10 @@ class FootballGame {
         }
     }
 
-    // Runs on every player's screen when the host ends the game:
+    // Runs on every player's screen when someone ends the game:
     // loads the final score the server worked out and shows the results.
     async finishMultiplayerGame() {
-        // Already finished: the host's own tap and the live update both land here.
+        // Already finished: the ender's own tap and the live update both land here.
         if (this.finishingMp || this.finished || !this.mp.session) return;
         this.finishingMp = true;
         try {
@@ -2753,22 +2592,6 @@ class FootballGame {
         return ev.player_id === myId ? 'You ended the game.' : `${ev.player_name} ended the game.`;
     }
 
-    endGame() {
-        const baseScore = this.score;
-        const cardsInHand = this.hand.length;
-        const handPenalty = this.handPenalty();
-        const finalScore = baseScore - handPenalty;
-        
-        this.score = finalScore;
-        const isNewBest = finalScore > this.personalBest;
-        
-        this.updateStats();
-        this.saveStats();
-        this.finished = true;
-        this.persist();
-        this.showEndGameModal(baseScore, cardsInHand, handPenalty, finalScore, isNewBest);
-    }
-    
     updateStats() {
         if (this.score > this.personalBest) {
             this.personalBest = this.score;

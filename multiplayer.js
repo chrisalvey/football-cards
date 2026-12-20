@@ -81,13 +81,6 @@ class Multiplayer {
         this.saveSessions(this.loadSessions().map(s => s.playerId === this.session.playerId ? { ...s, ...fields } : s));
     }
 
-    setGameName(name) {
-        if (!this.session) return;
-        this.session.gameName = name;
-        localStorage.setItem(Multiplayer.SESSION_KEY, JSON.stringify(this.session));
-        this.saveSessions(this.loadSessions().map(s => s.playerId === this.session.playerId ? { ...s, gameName: name } : s));
-    }
-
     leave() {
         this.unsubscribe();
         this.session = null;
