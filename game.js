@@ -67,7 +67,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-20.7';
+    static APP_VERSION = '2026-12-20.8';
     static UPDATE_FILES = ['index.html', 'game.js', 'multiplayer.js', 'styles.css', 'config.js'];
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
