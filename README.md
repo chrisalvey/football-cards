@@ -48,13 +48,9 @@ friends can join with a code and compete on a live leaderboard.
   plays, pop up for players on other tabs, and can get reactions too. Up to 200
   characters, at most 5 every 10 seconds. Chat stays open after the game ends.
   **All / 💬 Chat / 🏈 Plays** above the feed shows just the chat or just the plays.
-- **Lift a card to see what it scores:** the hint shows the points with Double Next,
-  chain and milestone bonuses, and warns when a card would break your 🔗 chain.
-  Defensive cards are tagged 🛡, and one-time tips explain the chain, Combo Boost,
-  Double Next and Swaps the first time you hold one.
-- **Defensive chain:** each defensive card in a row scores 1.5×, and every 2nd in
-  a row adds a bonus (+4, then +8). Only scores break it (Touchdown, Field Goal,
-  Hail Mary, Two-Point Conversion); everything else, offense included, doesn't.
+- **Lift a card to see what it scores:** the hint shows the points with Double Next
+  and milestone bonuses. One-time tips explain Double Next, Trade Deadline and Swaps
+  the first time you hold one.
 - **🔀 Trade Deadline** (special card, rainbow border, 2 per deck, multiplayer
   only): swaps a random card from your hand with a random card from a random
   other player's hand. The server makes the swap (`trade_card`), so both hands
@@ -78,13 +74,14 @@ friends can join with a code and compete on a live leaderboard.
   and a button to send the link.
 - **Discard:** tap the Discard card, pick the card to throw back into the deck,
   then confirm.
-- **The deck** (103 cards per player in multiplayer, 101 solo, which has no Trade Deadline) is the `CARD_TYPES` list in `game.js`. Rare
+- **The deck** (101 cards per player in multiplayer, 99 solo, which has no Trade Deadline) is the `CARD_TYPES` list in `game.js`. Rare
   plays (Safety, Coach's Challenge, Pick Six, Hail Mary, Two-Point Conversion, Red
   Zone Stop) have 1 copy each. Point changes there also apply to games in progress.
   To see how cards are doing in real games, use the `game-review` skill.
 - **Updates:** phones check for a new version every 5 minutes and when the app comes
   back to the front. On the games list it updates by itself; in a game it shows a
-  yellow **Update** bar, which saves, reloads and goes back to the game. It compares
+  pop-up (once per version) and a yellow **Update** bar; both save, reload and go
+  back to the game. It compares
   `APP_VERSION` in `game.js`, so **bump `APP_VERSION` with every deploy**.
 - Anyone who types an existing player's name gets that player's game. That's on
   purpose, to keep joining simple. (The database still takes a PIN; the app sends
