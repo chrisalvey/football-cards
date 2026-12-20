@@ -22,6 +22,7 @@ class FootballGame {
     
     resetGameState() {
         this.endedByMe = false;
+        this.tradedIn = new Map();   // card id -> who it came from, for the "🔀 New from …" tag
         this.kickoffAt = null;   // when this game's cards unlock (ms), or null: right away
         this.score = 0;
         this.comboMultiplier = 1;
@@ -66,7 +67,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-20.6';
+    static APP_VERSION = '2026-12-20.7';
     static UPDATE_FILES = ['index.html', 'game.js', 'multiplayer.js', 'styles.css', 'config.js'];
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
@@ -887,7 +888,7 @@ class FootballGame {
     // A new event arrived live: add it to the feed, and pop up the ones worth interrupting for.
     onFeedEvent(ev) {
         if (!this.addFeedEvent(ev)) return;
-        if (ev.kind === 'trade' && this.tradeIsWithMe(ev)) this.pickUpTrade();
+        if (ev.kind === 'trade' && this.tradeIsWithMe(ev)) this.pickUpTrade(false, ev);
         this.renderFeed();
         const mine = this.mp.session && ev.player_id === this.mp.session.playerId;
         if (!mine && this.activeTab !== 'feed') {
@@ -1049,7 +1050,11 @@ class FootballGame {
             case 'game_end': return `🏁 ${mine ? 'You' : ev.player_name} ended the game`;
             case 'trade': {
                 const me = this.mp.session && (ev.detail || '').toLowerCase() === this.mp.session.playerName.toLowerCase();
-                return `🔀 ${who} played Trade Deadline: swapped a random card with ${me ? 'you' : ev.detail}`;
+                const x = ev.extra;   // { gave, took }: card names (trades from Dec 20, 2026 on)
+                if (!x) return `🔀 ${who} played Trade Deadline: swapped a random card with ${me ? 'you' : ev.detail}`;
+                if (mine) return `🔀 You played Trade Deadline on ${ev.detail}: your ${x.gave} ⇄ their ${x.took}`;
+                if (me) return `🔀 ${ev.player_name} played Trade Deadline on you: you lost ${x.took}, got ${x.gave}`;
+                return `🔀 ${who} played Trade Deadline on ${ev.detail}: ${ev.player_name}'s ${x.gave} ⇄ ${ev.detail}'s ${x.took}`;
             }
             case 'final_score': return `${FootballGame.placeLabel(ev.detail)} ${mine ? 'You' : ev.player_name}: ${this.ptsLabel(ev.points)}`;
             case 'winner':
@@ -1104,7 +1109,8 @@ class FootballGame {
         list.innerHTML = '';
         const filter = this.feedFilter || 'all';
         const shown = this.feedEvents.filter(ev =>
-            filter === 'all' || (filter === 'chat' ? ev.kind === 'chat' : ev.kind !== 'chat'));
+            filter === 'all' || ev.kind === 'trade' ||   // trades show in Chat and Plays
+            (filter === 'chat' ? ev.kind === 'chat' : ev.kind !== 'chat'));
         if (!shown.length) {
             const empty = document.createElement('li');
             empty.className = 'feed-empty';
@@ -1723,7 +1729,9 @@ class FootballGame {
             this.idleSince = Date.now();
             this.playHistory = [];   // a trade can't be undone
             this.hideUndoBar();
-            this.showMessage(`🔀 Traded your ${give.name} for ${result.partner}'s ${took.name}!`, 'special');
+            this.markTradedIn(took.id, result.partner);
+            this.showTradeDialog('🔀 You played Trade Deadline!',
+                `You swapped a random card with ${result.partner}.`, give, took);
             this.checkMilestoneBonus();
             this.autoDrawCards();
             this.displayHand();
@@ -1736,8 +1744,72 @@ class FootballGame {
         }
     }
 
+    // The name of whoever last played Trade Deadline on me.
+    async whoTradedWithMe(ev) {
+        const isMine = e => e.kind === 'trade' && this.tradeIsWithMe(e);
+        let found = ev || [...this.feedEvents].reverse().find(isMine);
+        if (!found) {
+            try { found = (await this.mp.fetchEvents(40)).reverse().find(isMine); } catch { /* offline */ }
+        }
+        return found ? found.player_name : 'Another player';
+    }
+
+    escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+    }
+
+    // Cards that just arrived by trade get a "🔀 New from …" tag until they're played.
+    markTradedIn(id, from) {
+        if (!this.tradedIn) this.tradedIn = new Map();
+        this.tradedIn.set(id, from);
+    }
+
+    // The big "what just happened" box for a trade: lost card → new card. Needs a tap.
+    showTradeDialog(title, text, lost, got) {
+        document.getElementById('trade-dialog')?.remove();
+        const modal = document.createElement('div');
+        modal.className = 'modal-overlay active';
+        modal.id = 'trade-dialog';
+        const box = document.createElement('div');
+        box.className = 'modal-content trade-dialog';
+        const h = document.createElement('div');
+        h.className = 'modal-title';
+        h.textContent = title;
+        const p = document.createElement('p');
+        p.className = 'confirm-text';
+        p.textContent = text;
+        const swap = document.createElement('div');
+        swap.className = 'trade-swap';
+        const side = (label, card, cls) => {
+            const d = document.createElement('div');
+            d.className = 'trade-side ' + cls;
+            const l = document.createElement('div');
+            l.className = 'trade-label';
+            l.textContent = label;
+            const n = document.createElement('div');
+            n.className = 'trade-card-name';
+            n.textContent = card ? card.name : '?';
+            const pts = document.createElement('div');
+            pts.className = 'trade-card-pts';
+            pts.textContent = card ? (card.points ? this.ptsLabel(card.points) : 'Special') : '';
+            d.append(l, n, pts);
+            return d;
+        };
+        const arrow = document.createElement('div');
+        arrow.className = 'trade-arrow';
+        arrow.textContent = '➜';
+        swap.append(side('You lost', lost, 'lost'), arrow, side('You got', got, 'got'));
+        const ok = document.createElement('button');
+        ok.className = 'btn btn-primary';
+        ok.textContent = 'Got it';
+        ok.onclick = () => modal.remove();
+        box.append(h, p, swap, ok);
+        modal.append(box);
+        document.body.append(modal);
+    }
+
     // Someone traded with me: fetch my hand as the server has it now.
-    async pickUpTrade(quiet = false) {
+    async pickUpTrade(quiet = false, ev = null) {
         if (this.pickingUpTrade || !this.mp.session) return;
         this.pickingUpTrade = true;
         const session = this.mp.session;
@@ -1749,18 +1821,24 @@ class FootballGame {
             const before = new Map(this.hand.map(c => [c.id, c]));
             this.restoreState(row.state);
             const after = new Set(this.hand.map(c => c.id));
-            const lost = [...before.values()].filter(c => !after.has(c.id)).map(c => c.name);
-            const got = this.hand.filter(c => !before.has(c.id)).map(c => c.name);
+            const lost = [...before.values()].filter(c => !after.has(c.id));
+            const got = this.hand.filter(c => !before.has(c.id));
             this.liftedId = null;
             this.hideUndoBar();
             this.writeLocalSave(row.player_id, this.serializeState());
             this.displayHand();
             this.updateDisplay();
             this.updateComboDisplay();
-            const text = lost.length && got.length
-                ? `🔀 Trade Deadline! You lost ${lost.join(', ')} and got ${got.join(', ')}.`
-                : '🔀 Someone traded cards with you.';
-            if (!quiet || lost.length || got.length) this.showMessage(text, 'special');
+            if (!lost.length && !got.length) {
+                if (!quiet) this.showMessage('🔀 Someone traded cards with you.', 'special');
+                return;
+            }
+            const who = await this.whoTradedWithMe(ev);
+            got.forEach(c => this.markTradedIn(c.id, who));
+            this.displayHand();
+            this.showTradeDialog(`🔀 ${who} played Trade Deadline on you!`,
+                'They swapped a random card from your hand for one of theirs.', lost[0], got[0]);
+            if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
         } catch (err) {
             console.error(err);
         } finally {
@@ -2502,6 +2580,11 @@ class FootballGame {
             tags.push(`<span class="card-tag tag-combo">⚡ ${this.comboMultiplier}×</span>`);
         }
         if (card.name === 'Trade Deadline') tags.push('<span class="card-tag tag-trade">🔀 Special · random swap</span>');
+        const tradedFrom = this.tradedIn && this.tradedIn.get(card.id);
+        if (tradedFrom) {
+            cardDiv.classList.add('traded-in');
+            tags.push(`<span class="card-tag tag-trade">🔀 New from ${this.escapeHtml(tradedFrom)}</span>`);
+        }
         if (FootballGame.isJackpot(card)) tags.push('<span class="card-tag tag-free">🎟 Jackpot · free to hold at the end</span>');
 
         let hint = '';
@@ -2571,7 +2654,9 @@ class FootballGame {
     // ---------- Ending a game ----------
 
     // Shows the "are you sure?" box; resolves true if they confirm.
-    askConfirm(title, text, yesLabel) {
+    // danger: the big red "ARE YOU SURE?" look, for ending a game.
+    askConfirm(title, text, yesLabel, danger = false) {
+        document.querySelector('#confirm-modal .confirm-content').classList.toggle('confirm-danger', danger);
         document.getElementById('confirm-title').textContent = title;
         document.getElementById('confirm-text').textContent = text;
         document.getElementById('confirm-yes-btn').textContent = yesLabel;
@@ -2592,17 +2677,17 @@ class FootballGame {
         const session = this.mp.session;
 
         if (!session) {
-            const yes = await this.askConfirm('End your game?',
-                'Cards left in your hand count against your score. This can\'t be undone.',
-                'End Game');
+            const yes = await this.askConfirm('⚠️ ARE YOU SURE?',
+                'This ends your game. Cards left in your hand count against your score. This can\'t be undone.',
+                'Yes, end my game', true);
             if (yes) this.endGame();
             return;
         }
 
-        const yes = await this.askConfirm('End the game for everyone?',
-            'Every player\'s final score is locked in, and cards left in each hand count against them. ' +
-            'No one can play or join after this. This can\'t be undone.',
-            'End for Everyone');
+        const yes = await this.askConfirm('⚠️ ARE YOU SURE?',
+            'This ends the game for EVERYONE, right now. Every final score is locked in, cards left in ' +
+            'each hand count against them, and no one can play another card. This can\'t be undone.',
+            'Yes, end it for everyone', true);
         if (!yes) return;
 
         const btn = document.getElementById('end-game-btn');

@@ -54,7 +54,9 @@ friends can join with a code and compete on a live leaderboard.
 - **🔀 Trade Deadline** (special card, rainbow border, 3 per deck, multiplayer
   only): swaps a random card from your hand with a random card from a random
   other player's hand. The server makes the swap (`trade_card`), so both hands
-  change at once; the other player gets a pop-up and everyone sees it in the feed.
+  change at once. Both players get a pop-up (card lost ➜ card got) that needs a tap,
+  the new card is tagged "🔀 New from …", and the feed line names both cards
+  (`game_events.extra`); trades show under both the Chat and Plays filters.
   It can't be undone.
 - **🔄 Swap:** for a hand full of cards that won't come up. Each player gets 2 per
   game: the 1st from the start, the 2nd once they go 15 minutes without playing a
@@ -67,7 +69,7 @@ friends can join with a code and compete on a live leaderboard.
   top bar is there whenever there's a play to take back (handy for a flag on the play).
   Each tap takes back the latest play, up to 5. A Discard, Swap or Trade Deadline
   clears the history.
-- **Ending:** anyone in the game can tap **End Game** (so a game doesn't stay open if the host falls asleep). After an "are you sure?" check it
+- **Ending:** anyone in the game can tap **End Game** (so a game doesn't stay open if the host falls asleep). After a big red **ARE YOU SURE?** check it
   ends the game for everyone: cards left in each hand count against that player
   (except ⭐ rare and 🏆 legendary cards, which are free to hold),
   every screen shows its final score, and no one can play or join after that.

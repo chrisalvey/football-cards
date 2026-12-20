@@ -219,7 +219,7 @@ class Multiplayer {
     async fetchEvents(limit = 100) {
         const { data, error } = await this.client
             .from('game_events')
-            .select('id, player_id, player_name, kind, card, points, detail, created_at')
+            .select('id, player_id, player_name, kind, card, points, detail, extra, created_at')
             .eq('game_id', this.session.gameId)
             .order('id', { ascending: false })
             .limit(limit);

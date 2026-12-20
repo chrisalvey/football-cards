@@ -1931,3 +1931,82 @@ body.has-tabs.undo-showing .message-container {
     text-align: center;
     margin: 8px 0;
 }
+
+/* ---------- Trade Deadline: what just happened ---------- */
+.trade-dialog {
+    max-width: 420px;
+    text-align: center;
+    border: 3px solid transparent;
+    background: linear-gradient(#1e3c72, #1e3c72) padding-box,
+                linear-gradient(135deg, #FF4081, #FFD740, #00E5FF) border-box;
+}
+
+.trade-swap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 4px 0 18px;
+}
+
+.trade-side {
+    flex: 1;
+    border-radius: 12px;
+    padding: 10px 8px;
+}
+
+.trade-side.lost {
+    background: rgba(244,67,54,0.18);
+    border: 1px solid rgba(255,138,128,0.6);
+}
+
+.trade-side.got {
+    background: rgba(76,175,80,0.2);
+    border: 1px solid rgba(129,199,132,0.7);
+}
+
+.trade-label {
+    font-size: 0.75em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.8;
+}
+
+.trade-card-name {
+    font-weight: 800;
+    font-size: 1.1em;
+    margin: 4px 0 2px;
+}
+
+.trade-card-pts {
+    font-size: 0.85em;
+    opacity: 0.85;
+}
+
+.trade-arrow {
+    font-size: 1.6em;
+    flex: 0 0 auto;
+}
+
+/* A card that just arrived by trade */
+.card.traded-in {
+    box-shadow: 0 0 0 2px #FFD740, 0 0 14px rgba(255,215,64,0.6);
+}
+
+/* "ARE YOU SURE?" before ending a game */
+.confirm-content.confirm-danger {
+    border: 3px solid #ff5252;
+    box-shadow: 0 0 0 4px rgba(255,82,82,0.25), 0 10px 40px rgba(0,0,0,0.5);
+}
+
+.confirm-danger .confirm-title {
+    font-size: 2em;
+    font-weight: 900;
+    color: #ff5252;
+    letter-spacing: 0.02em;
+}
+
+.confirm-danger .confirm-text {
+    font-size: 1.05em;
+    opacity: 1;
+}
