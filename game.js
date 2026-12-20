@@ -51,6 +51,7 @@ class FootballGame {
     }
     
     async init() {
+        document.getElementById('app-version').textContent = FootballGame.APP_VERSION;
         this.setupEventListeners();
         this.renderWelcome();
         await this.resumeMultiplayer();
@@ -64,7 +65,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-20.2';
+    static APP_VERSION = '2026-12-20.3';
     static UPDATE_FILES = ['index.html', 'game.js', 'multiplayer.js', 'styles.css', 'config.js'];
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
@@ -1643,6 +1644,9 @@ class FootballGame {
         text.className = 'confirm-text';
         text.textContent = 'Reload the page to get the latest version. Your cards and score are saved, ' +
             'and you\'ll come straight back to this game.';
+        const versions = document.createElement('p');
+        versions.className = 'app-version';
+        versions.textContent = `Your version: ${FootballGame.APP_VERSION} · New version: ${version}`;
         const reload = document.createElement('button');
         reload.className = 'btn btn-primary';
         reload.textContent = '🔄 Reload now';
@@ -1654,7 +1658,7 @@ class FootballGame {
         const buttons = document.createElement('div');
         buttons.className = 'button-group';
         buttons.append(reload, later);
-        box.append(title, text, buttons);
+        box.append(title, text, versions, buttons);
         modal.append(box);
         document.body.append(modal);
     }
@@ -1804,7 +1808,7 @@ class FootballGame {
         const buttons = document.createElement('div');
         buttons.className = 'button-group';
         buttons.append(call, end, cancel);
-        box.append(title, text, buttons);
+        box.append(title, text, versions, buttons);
         modal.appendChild(box);
         document.body.appendChild(modal);
     }

@@ -1914,3 +1914,11 @@ body.has-tabs.undo-showing .message-container {
     font: inherit;
     cursor: pointer;
 }
+
+/* Version number: How to Play and the update pop-up */
+.app-version {
+    font-size: 0.75em;
+    opacity: 0.6;
+    text-align: center;
+    margin: 8px 0;
+}
