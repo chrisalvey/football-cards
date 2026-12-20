@@ -51,7 +51,7 @@ friends can join with a code and compete on a live leaderboard.
 - **Lift a card to see what it scores:** the hint shows the points with Double Next
   and milestone bonuses. One-time tips explain Double Next, Trade Deadline and Swaps
   the first time you hold one.
-- **🔀 Trade Deadline** (special card, rainbow border, 2 per deck, multiplayer
+- **🔀 Trade Deadline** (special card, rainbow border, 3 per deck, multiplayer
   only): swaps a random card from your hand with a random card from a random
   other player's hand. The server makes the swap (`trade_card`), so both hands
   change at once; the other player gets a pop-up and everyone sees it in the feed.
@@ -74,7 +74,7 @@ friends can join with a code and compete on a live leaderboard.
   and a button to send the link.
 - **Discard:** tap the Discard card, pick the card to throw back into the deck,
   then confirm.
-- **The deck** (101 cards per player in multiplayer, 99 solo, which has no Trade Deadline) is the `CARD_TYPES` list in `game.js`. Rare
+- **The deck** (102 cards per player in multiplayer, 99 solo, which has no Trade Deadline) is the `CARD_TYPES` list in `game.js`. Rare
   plays (Safety, Coach's Challenge, Pick Six, Hail Mary, Two-Point Conversion, Red
   Zone Stop) have 1 copy each. Point changes there also apply to games in progress.
   To see how cards are doing in real games, use the `game-review` skill.

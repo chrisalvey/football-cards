@@ -65,7 +65,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-20.3';
+    static APP_VERSION = '2026-12-20.4';
     static UPDATE_FILES = ['index.html', 'game.js', 'multiplayer.js', 'styles.css', 'config.js'];
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
@@ -114,7 +114,7 @@ class FootballGame {
         { name: 'End of Quarter', points: 4, type: 'event', count: 4, rarity: 'uncommon' },
         { name: "Coach's Challenge", points: 12, type: 'event', count: 1, rarity: 'rare' },
         { name: 'Discard', points: 0, type: 'special', count: 5, rarity: 'uncommon' },
-        { name: 'Trade Deadline', points: 0, type: 'special', count: 2, rarity: 'uncommon', category: 'trade' }
+        { name: 'Trade Deadline', points: 0, type: 'special', count: 3, rarity: 'uncommon', category: 'trade' }
     ];
 
     static RENAMED = { 'Challenge Flag': "Coach's Challenge" };
