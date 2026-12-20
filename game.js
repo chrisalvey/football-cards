@@ -21,6 +21,7 @@ class FootballGame {
     }
     
     resetGameState() {
+        this.endedByMe = false;
         this.kickoffAt = null;   // when this game's cards unlock (ms), or null: right away
         this.score = 0;
         this.comboMultiplier = 1;
@@ -65,7 +66,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-20.4';
+    static APP_VERSION = '2026-12-20.5';
     static UPDATE_FILES = ['index.html', 'game.js', 'multiplayer.js', 'styles.css', 'config.js'];
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
@@ -365,7 +366,7 @@ class FootballGame {
         this.catchingUp = true;
         try {
             if (!this.finished) {
-                await this.finishMultiplayerGame();   // does nothing unless the host ended it meanwhile
+                await this.finishMultiplayerGame();   // does nothing unless someone ended it meanwhile
             }
             if (!this.mp.session) return;
             this.tickSwaps();
@@ -1770,7 +1771,7 @@ class FootballGame {
     static LAST_CALL = '📣 Last call! Play your last cards now. The game ends in about 2 minutes.';
 
     showHostMenu() {
-        if (this.finished || !this.mp.session || !this.mp.session.isHost) return;
+        if (this.finished || !this.mp.session) return;
         document.getElementById('host-menu')?.remove();
         const modal = document.createElement('div');
         modal.className = 'modal-overlay active';
@@ -1808,7 +1809,7 @@ class FootballGame {
         const buttons = document.createElement('div');
         buttons.className = 'button-group';
         buttons.append(call, end, cancel);
-        box.append(title, text, versions, buttons);
+        box.append(title, text, buttons);
         modal.appendChild(box);
         document.body.appendChild(modal);
     }
@@ -2595,10 +2596,6 @@ class FootballGame {
             return;
         }
 
-        if (!session.isHost) {
-            this.showMessage('Only the host can end the game.', 'info');
-            return;
-        }
         const yes = await this.askConfirm('End the game for everyone?',
             'Every player\'s final score is locked in, and cards left in each hand count against them. ' +
             'No one can play or join after this. This can\'t be undone.',
@@ -2609,6 +2606,7 @@ class FootballGame {
         btn.disabled = true;
         try {
             await this.mp.endGame();
+            this.endedByMe = true;
             await this.finishMultiplayerGame();
         } catch (err) {
             this.showMessage(err.message, 'info');
@@ -2642,7 +2640,7 @@ class FootballGame {
             this.refreshLeaderboard();
             if (this.confirmResolve) this.closeConfirm(false);
             this.showEndGameModal(finalScore + handPenalty, this.hand.length, handPenalty, finalScore, isNewBest,
-                                  row.is_host ? 'You ended the game.' : 'The host ended the game.');
+                                  this.whoEndedIt(row.player_id));
         } catch (err) {
             console.error(err);
         } finally {
@@ -2650,15 +2648,21 @@ class FootballGame {
         }
     }
 
-    // Solo: anyone can end. Multiplayer: only the host, and only once.
+    // Anyone in the game can end it (so it doesn't stay open if the host falls asleep), once.
     updateEndGameButton() {
         const session = this.mp.session;
-        const canEnd = !this.finished && (!session || session.isHost);
+        const canEnd = !this.finished;
         document.getElementById('end-game-btn').style.display = canEnd ? '' : 'none';
         document.getElementById('host-end-btn').style.display = canEnd && session ? '' : 'none';
         document.getElementById('undo-btn').style.display = this.finished ? 'none' : '';
-        const note = document.getElementById('host-only-note');
-        note.style.display = session && !session.isHost && !this.finished ? 'block' : 'none';
+    }
+
+    // "QA Ann ended the game." for the results box, from the feed's 🏁 line.
+    whoEndedIt(myId) {
+        if (this.endedByMe) return 'You ended the game.';
+        const ev = [...this.feedEvents].reverse().find(e => e.kind === 'game_end');
+        if (!ev) return 'The game is over.';
+        return ev.player_id === myId ? 'You ended the game.' : `${ev.player_name} ended the game.`;
     }
 
     endGame() {

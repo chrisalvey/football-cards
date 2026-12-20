@@ -162,13 +162,13 @@ class Multiplayer {
         if (!ok) throw new Error('Only the host can change the kickoff time.');
     }
 
-    // Host only: ends the game for everyone and works out final scores.
+    // Any player: ends the game for everyone and works out final scores.
     async endGame() {
         const ok = await this.rpc('end_game', {
             p_player_id: this.session.playerId,
             p_token: this.session.token
         });
-        if (!ok) throw new Error('Only the host can end this game.');
+        if (!ok) throw new Error('Could not end the game. Try again.');
         this.session.gameStatus = 'ended';
     }
 

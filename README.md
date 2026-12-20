@@ -63,11 +63,11 @@ friends can join with a code and compete on a live leaderboard.
   ones from the deck, and shows in the feed.
 - **Reactions:** tap anyone's play in the feed to react with 👏 🔥 😂, or 🚩 if you
   don't believe it happened. They get a pop-up.
-- **Ending:** only the host sees **End Game**. After an "are you sure?" check it
+- **Ending:** anyone in the game can tap **End Game** (so a game doesn't stay open if the host falls asleep). After an "are you sure?" check it
   ends the game for everyone: cards left in each hand count against that player
   (except ⭐ rare and 🏆 legendary cards, which are free to hold),
   every screen shows its final score, and no one can play or join after that.
-  The host also has **🏁 End** in the top bar, with **📣 Send Last Call** (posts a
+  Everyone also has **🏁 End** in the top bar, with **📣 Send Last Call** (posts a
   warning in chat). When the game ends the chat posts every final score and
   congratulates the winner.
 - **Invite:** 📨 opens a QR code of the invite link (for friends in the same room)

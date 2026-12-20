@@ -727,11 +727,6 @@ body {
     opacity: 0.85;
 }
 
-.host-only-note {
-    text-align: center;
-    margin-top: 4px;
-}
-
 /* ---------- Live standings line (top of game screen) ---------- */
 .standings-line {
     display: block;
