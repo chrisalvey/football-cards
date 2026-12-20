@@ -1766,6 +1766,20 @@ body.has-tabs.undo-showing .message-container {
 }
 
 /* ---------- Host: 🏁 End in the top bar ---------- */
+.top-undo-btn {
+    flex: 0 0 auto;
+    border: 1px solid rgba(255,255,255,0.5);
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    border-radius: 999px;
+    padding: 3px 11px;
+    margin-right: 6px;
+    font: inherit;
+    font-size: 0.8em;
+    font-weight: 700;
+    cursor: pointer;
+}
+
 .host-end-btn {
     flex: 0 0 auto;
     border: 1px solid rgba(255,138,128,0.7);

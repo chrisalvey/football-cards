@@ -63,6 +63,10 @@ friends can join with a code and compete on a live leaderboard.
   ones from the deck, and shows in the feed.
 - **Reactions:** tap anyone's play in the feed to react with 👏 🔥 😂, or 🚩 if you
   don't believe it happened. They get a pop-up.
+- **Undo:** after each play an UNDO bar stays up for 30 seconds, and **↶ Undo** in the
+  top bar is there whenever there's a play to take back (handy for a flag on the play).
+  Each tap takes back the latest play, up to 5. A Discard, Swap or Trade Deadline
+  clears the history.
 - **Ending:** anyone in the game can tap **End Game** (so a game doesn't stay open if the host falls asleep). After an "are you sure?" check it
   ends the game for everyone: cards left in each hand count against that player
   (except ⭐ rare and 🏆 legendary cards, which are free to hold),

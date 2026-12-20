@@ -66,7 +66,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-20.5';
+    static APP_VERSION = '2026-12-20.6';
     static UPDATE_FILES = ['index.html', 'game.js', 'multiplayer.js', 'styles.css', 'config.js'];
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
@@ -201,6 +201,7 @@ class FootballGame {
 
     // Saves after every play: to this browser always, and to the server in multiplayer.
     persist() {
+        this.updateTopUndo();
         this.version++;
         const state = this.serializeState();
         if (this.mp.session) {
@@ -1599,6 +1600,7 @@ class FootballGame {
             btn.onclick = () => this.showInviteModal();
         });
         document.getElementById('host-end-btn').onclick = () => this.showHostMenu();
+        document.getElementById('top-undo-btn').onclick = () => this.undoLastPlay();
     }
 
     // ---------- Updates: a phone left open keeps old code until it reloads ----------
@@ -1978,7 +1980,7 @@ class FootballGame {
         const { points, multiplier } = preview;
         this.score += points;
         
-        let message = `${card.name} for ${points} points!`;
+        let message = `${card.name} for ${points} point${Math.abs(points) === 1 ? '' : 's'}!`;
         if (multiplier > 1) {
             message += ` (${+multiplier.toFixed(1)}× multiplier!)`;
             this.lastPlayDetail = `${+multiplier.toFixed(1)}×`;
@@ -2364,7 +2366,7 @@ class FootballGame {
         this.updateComboDisplay();
         this.hideUndoBar();
         this.liftedId = null;
-        this.showMessage('Move undone', 'info');
+        this.showMessage(`↶ Undid ${lastPlay.card.name}`, 'info');
         this.persist();
     }
     
@@ -2546,6 +2548,7 @@ class FootballGame {
         const toGo = 10 - (this.cardsPlayed % 10);
         document.getElementById('next-milestone').textContent = `+5 in ${toGo} cards`;
         this.updateSwapButton();
+        this.updateTopUndo();
         
         this.checkMilestoneApproach();
     }
@@ -2736,13 +2739,21 @@ class FootballGame {
     }
     
     // A snackbar after each play: what it scored, and UNDO under your thumb.
+    // ↶ Undo in the top bar: there whenever there's a play to take back.
+    updateTopUndo() {
+        const btn = document.getElementById('top-undo-btn');
+        btn.style.display = !this.finished && this.playHistory.length ? '' : 'none';
+        const last = this.playHistory[this.playHistory.length - 1];
+        btn.setAttribute('aria-label', last ? `Undo ${last.card.name}` : 'Undo');
+    }
+
     showUndoBar(text) {
         const bar = document.getElementById('undo-bar');
         document.getElementById('undo-bar-text').textContent = text;
         bar.classList.add('active');
         document.body.classList.add('undo-showing');
         clearTimeout(this.undoBarTimer);
-        this.undoBarTimer = setTimeout(() => this.hideUndoBar(), 6000);
+        this.undoBarTimer = setTimeout(() => this.hideUndoBar(), 30000);   // long enough to spot a penalty flag
     }
 
     hideUndoBar() {
