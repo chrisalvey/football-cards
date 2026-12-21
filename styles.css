@@ -1850,3 +1850,40 @@ body.has-tabs.undo-showing .message-container {
     font-size: 1.05em;
     opacity: 1;
 }
+
+/* 📺 RedZone checkbox when hosting */
+.redzone-check {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-align: left;
+}
+
+.redzone-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+}
+
+.redzone-row input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+}
+
+/* "Your Cards (7)" */
+.hand-count {
+    font-weight: 400;
+    opacity: 0.75;
+    font-size: 0.85em;
+}
+
+/* The game's name, big, in the "ARE YOU SURE?" box */
+.confirm-subject {
+    font-size: 1.5em;
+    font-weight: 800;
+    margin: 4px 0 10px;
+    color: #fff;
+    word-break: break-word;
+}

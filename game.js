@@ -30,6 +30,7 @@ class FootballGame {
     
     resetGameState() {
         this.endedByMe = false;
+        this.endedAt = null;
         this.tradedIn = new Map();   // card id -> who it came from, for the "🔀 New from …" tag
         this.kickoffAt = null;   // when this game's cards unlock (ms), or null: right away
         this.score = 0;
@@ -74,7 +75,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-20.9';
+    static APP_VERSION = '2026-12-21.1';
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
     static isJackpot(card) {
@@ -99,7 +100,8 @@ class FootballGame {
     static CARD_TYPES = [
         { name: 'Touchdown', points: 7, type: 'event', count: 6, rarity: 'common' },
         { name: 'Field Goal', points: 3, type: 'event', count: 6, rarity: 'common' },
-        { name: 'Interception', points: 5, type: 'event', count: 4, rarity: 'uncommon', category: 'defensive' },
+        { name: 'Interception', points: 5, type: 'event', count: 3, rarity: 'uncommon', category: 'defensive' },
+        { name: 'Turnover', points: 4, type: 'event', count: 3, rarity: 'uncommon', category: 'defensive' },
         { name: 'Sack', points: 3, type: 'event', count: 4, rarity: 'common', category: 'defensive' },
         { name: 'Safety', points: 10, type: 'event', count: 1, rarity: 'rare' },
         { name: 'Penalty', points: 2, type: 'event', count: 4, rarity: 'common' },
@@ -112,11 +114,11 @@ class FootballGame {
         { name: 'Third Down Conversion', points: 3, type: 'event', count: 4, rarity: 'uncommon' },
         { name: 'Double Next', points: 0, type: 'action', count: 3, rarity: 'uncommon' },
         { name: 'Draw Cards', points: 0, type: 'action', count: 3, rarity: 'uncommon' },
-        { name: 'Fumble Recovery', points: 4, type: 'event', count: 2, rarity: 'uncommon', category: 'defensive' },
+        { name: 'Fumble Recovery', points: 4, type: 'event', count: 1, rarity: 'uncommon', category: 'defensive' },
         { name: 'Pick Six', points: 12, type: 'event', count: 1, rarity: 'legendary', category: 'defensive' },
         { name: 'Hail Mary', points: 12, type: 'event', count: 1, rarity: 'legendary' },
-        { name: 'Blocked Kick', points: 5, type: 'event', count: 2, rarity: 'rare', category: 'defensive' },
-        { name: 'Two-Point Conversion', points: 3, type: 'event', count: 1, rarity: 'rare' },
+        { name: 'Blocked Kick', points: 5, type: 'event', count: 1, rarity: 'rare', category: 'defensive' },
+        { name: 'Two-Point Conversion', points: 6, type: 'event', count: 1, rarity: 'rare' },
         { name: 'Red Zone Stop', points: 6, type: 'defensive', count: 1, rarity: 'rare' },
         { name: 'End of Quarter', points: 4, type: 'event', count: 4, rarity: 'uncommon' },
         { name: "Coach's Challenge", points: 12, type: 'event', count: 1, rarity: 'rare' },
@@ -349,6 +351,7 @@ class FootballGame {
         document.getElementById('join-code-label').style.display = host ? 'none' : '';
         document.getElementById('host-title-label').style.display = host ? '' : 'none';
         document.getElementById('host-kickoff-label').style.display = host ? '' : 'none';
+        document.getElementById('host-redzone-label').style.display = host ? '' : 'none';
         const dateEl = document.getElementById('host-date');
         if (host && !dateEl.value) dateEl.value = FootballGame.centralDate(Date.now());
         document.getElementById('join-btn').textContent = host ? 'Create Game' : 'Join Game';
@@ -368,6 +371,8 @@ class FootballGame {
         try {
             if (!this.finished) {
                 await this.finishMultiplayerGame();   // does nothing unless someone ended it meanwhile
+            } else {
+                await this.reopenFromServer();   // does nothing unless it was reopened meanwhile
             }
             if (!this.mp.session) return;
             this.tickSwaps();
@@ -396,7 +401,10 @@ class FootballGame {
     subscribeLive() {
         this.mp.subscribe(() => this.refreshLeaderboard(), () => this.finishMultiplayerGame(),
                           ev => this.onFeedEvent(ev), r => this.onReaction(r),
-                          g => { if ('kickoff_at' in g) this.setKickoff(g.kickoff_at, true); });
+                          g => {
+                              if ('kickoff_at' in g) this.setKickoff(g.kickoff_at, true);
+                              if (g.status === 'active' && this.finished) this.reopenFromServer();
+                          });
     }
 
     async handleJoin(event) {
@@ -419,7 +427,10 @@ class FootballGame {
         btn.disabled = true;
         try {
             await this.settleSync();   // finish saving the game on screen before switching
+            // The game's settings decide the deck, so read them before dealing.
+            const [game] = await this.mp.gamesByCode([String(code).trim().toUpperCase()]).catch(() => []);
             const row = await this.mp.join(code, name, FootballGame.SHARED_PIN);
+            this.mp.updateSession({ redZone: Boolean(game && game.redzone) });
             localStorage.setItem('football_player_name', row.player_name || name);
             this.enterMultiplayerGame(row);
             if (row.game_status === 'ended') {
@@ -508,10 +519,12 @@ class FootballGame {
                 this.showMessage('Pick a kickoff date as well as the time, or clear the time.', 'info');
                 return;
             }
-            const code = await this.mp.createGame(title, kickoff);
+            const redZoneEl = document.getElementById('host-redzone');
+            const code = await this.mp.createGame(title, kickoff, redZoneEl.checked);
             document.getElementById('join-code').value = code;
             await this.joinGame(code, nameEl.value.trim());
             titleEl.value = '';
+            redZoneEl.checked = false;
             document.getElementById('host-time').value = '';
             const when = kickoff && Date.parse(kickoff) > Date.now() ? ` for ${FootballGame.formatKickoff(Date.parse(kickoff))}` : '';
             this.showMessage(`${title || `Game ${code}`} created${when} — tap 📨 to send the invite to friends!`, 'special');
@@ -782,7 +795,7 @@ class FootballGame {
         try {
             const [g] = await this.mp.gamesByCode([code]);
             if (g && this.mp.session && this.mp.session.gameCode === code) {
-                this.mp.updateSession({ gameName: g.name });
+                this.mp.updateSession({ gameName: g.name, redZone: Boolean(g.redzone) });
                 this.updateGameTitle();
                 this.setKickoff(g.kickoff_at);
             }
@@ -793,7 +806,7 @@ class FootballGame {
 
     updateGameTitle() {
         const s = this.mp.session;
-        document.getElementById('game-title').textContent = s ? (this.gameLabel(s) || `Game ${s.gameCode}`) : '';
+        document.getElementById('game-title').textContent = s ? (s.redZone ? '📺 ' : '') + (this.gameLabel(s) || `Game ${s.gameCode}`) : '';
     }
 
     // Waits for a save on its way, so switching games can't lose it.
@@ -1112,19 +1125,22 @@ class FootballGame {
         const list = document.getElementById('play-feed');
         list.innerHTML = '';
         const filter = this.feedFilter || 'all';
-        const shown = this.feedEvents.filter(ev =>
-            filter === 'all' || ev.kind === 'trade' ||   // trades show in Chat and Plays
-            (filter === 'chat' ? ev.kind === 'chat' : ev.kind !== 'chat'));
+        const myId = this.mp.session && this.mp.session.playerId;
+        const shown = this.feedEvents.filter(ev => {
+            if (filter === 'mine') return ev.kind !== 'chat' && (ev.player_id === myId || (ev.kind === 'trade' && this.tradeIsWithMe(ev)));
+            return filter === 'all' || ev.kind === 'trade' ||   // trades show in Chat and Plays
+                (filter === 'chat' ? ev.kind === 'chat' : ev.kind !== 'chat');
+        });
         if (!shown.length) {
             const empty = document.createElement('li');
             empty.className = 'feed-empty';
             empty.textContent = filter === 'chat' ? 'No messages yet. Say something!'
                 : filter === 'plays' ? 'Plays will show up here as they happen.'
+                : filter === 'mine' ? 'Your plays, discards, swaps and trades will show up here.'
                 : 'Plays and chat will show up here as they happen.';
             list.appendChild(empty);
             return;
         }
-        const myId = this.mp.session && this.mp.session.playerId;
         [...shown].reverse().forEach(ev => {
             const li = document.createElement('li');
             li.className = `feed-item feed-${ev.kind}`;
@@ -1297,7 +1313,8 @@ class FootballGame {
             const scoreById = Object.fromEntries(scores.map(p => [p.id, p.score]));
             // Keep names and statuses on this phone too, for when the server can't be reached.
             const updated = sessions.map(s => byCode[s.gameCode] ? { ...s, gameName: byCode[s.gameCode].name,
-                gameStatus: byCode[s.gameCode].status, kickoffAt: byCode[s.gameCode].kickoff_at } : s);
+                gameStatus: byCode[s.gameCode].status, kickoffAt: byCode[s.gameCode].kickoff_at,
+                redZone: Boolean(byCode[s.gameCode].redzone) } : s);
             this.mp.saveSessions(updated);
             const others = live.filter(g => !sessions.some(s => s.gameCode === g.code));
             this.lastLists = { mine: [updated, byCode, scoreById], live: others };
@@ -1330,7 +1347,7 @@ class FootballGame {
             const meta = document.createElement('div');
             meta.className = 'game-row-meta';
             const score = scoreById[s.playerId];
-            meta.textContent = [s.gameCode, FootballGame.kickoffStatus(byCode[s.gameCode] ? byCode[s.gameCode].kickoff_at : s.kickoffAt, over),
+            meta.textContent = [s.gameCode, s.redZone ? '📺 RedZone' : null, FootballGame.kickoffStatus(byCode[s.gameCode] ? byCode[s.gameCode].kickoff_at : s.kickoffAt, over),
                 byCode[s.gameCode] ? this.playerCountLabel(byCode[s.gameCode].playerCount) : null, `as ${s.playerName}`,
                 s.isHost ? 'host' : null, score !== undefined ? this.ptsLabel(score) : null].filter(Boolean).join(' · ');
             info.append(title, meta);
@@ -1374,7 +1391,7 @@ class FootballGame {
             title.textContent = this.cleanName(g.name) || `Game ${g.code}`;
             const meta = document.createElement('div');
             meta.className = 'game-row-meta';
-            meta.textContent = [FootballGame.kickoffStatus(g.kickoff_at), this.playerCountLabel(g.playerCount), `code ${g.code}`].filter(Boolean).join(' · ');
+            meta.textContent = [g.redzone ? '📺 RedZone' : null, FootballGame.kickoffStatus(g.kickoff_at), this.playerCountLabel(g.playerCount), `code ${g.code}`].filter(Boolean).join(' · ');
             info.append(title, meta);
             const join = document.createElement('button');
             join.type = 'button';
@@ -1394,10 +1411,20 @@ class FootballGame {
         });
     }
     
+    // 📺 RedZone games deal twice the common cards (not Punts: RedZone rarely shows them).
+    static deckCount(cardType, redZone) {
+        return redZone && cardType.rarity === 'common' && cardType.name !== 'Punt' ? cardType.count * 2 : cardType.count;
+    }
+
+    isRedZone() {
+        return Boolean(this.mp.session && this.mp.session.redZone);
+    }
+
     generateCards() {
         const deck = [];
+        const redZone = this.isRedZone();
         FootballGame.CARD_TYPES.forEach(cardType => {
-            for (let i = 0; i < cardType.count; i++) {
+            for (let i = 0; i < FootballGame.deckCount(cardType, redZone); i++) {
                 deck.push({
                     id: `${cardType.name.toLowerCase().replace(/[^a-z]/g, '_')}_${i}`,
                     name: cardType.name,
@@ -1426,20 +1453,21 @@ class FootballGame {
             'Running Play': 'Ball carrier runs with it: handoffs, direct snaps, QB runs and scrambles. Kneel-downs count too',
             'Completed Pass': 'Pass attempt successfully caught by intended receiver',
             'Incomplete Pass': 'Pass attempt falls incomplete - not caught by intended receiver',
-            'Timeout': 'A team timeout, an injury timeout, or the two-minute warning (pros and college). TV commercial breaks don\'t count',
-            'Third Down Conversion': 'Team successfully gets first down on 3rd down attempt',
+            'Timeout': 'Any timeout, injury timeouts included, or the two-minute warning (pros and college). TV commercial breaks don\'t count',
+            'Third Down Conversion': 'A 3rd down that gains a first down or scores a touchdown',
             'Double Next': 'Play this card, then your next scoring card scores 2x points',
             'Draw Cards': 'Add 2 cards to your hand (up to 10 card limit)',
+            'Turnover': 'The defense takes the ball: any interception or lost fumble (a fumble the offense keeps doesn\'t count)',
             'Fumble Recovery': 'Opposing team recovers a fumble, resulting in change of possession (includes muffed punts - excludes same team recovering own fumble)',
             'Pick Six': 'Interception returned for touchdown',
-            'Hail Mary': '40+ YARD TD PASS: any touchdown pass of 40 yards or more. It doesn\'t have to be a true Hail Mary heave',
+            'Hail Mary': 'TD pass of 40+ yards: it must be a touchdown. It doesn\'t have to be a true Hail Mary heave',
             'Blocked Kick': 'Defense blocks field goal attempt, extra point, or punt',
             'Two-Point Conversion': 'Team attempts a 2-point conversion, made or not (includes the 2-point plays in college overtime)',
             'Red Zone Stop': 'Offense fails to get any score in the red zone - including at end of half/game',
             'End of Quarter': 'Any quarter ends: 1st, 2nd, 3rd or 4th (end of game or regulation), or an overtime period ends',
             "Coach's Challenge": 'A coach asks for a replay review of a call. Pros: the coach throws the red flag. College: the coach calls timeout to request a review. Counts win or lose. Booth reviews started by the replay official don\'t count',
             'Trade Deadline': 'Swap a random card from your hand with a random card from a random player\'s hand. Play it any time (once cards unlock). No undo',
-            'Discard': 'Throw away one card you don\'t think will happen. Tap Discard, pick the card, confirm. It goes back into the deck'
+            'Discard': 'Throw away one card you don\'t think will happen. Tap Discard, pick the card, confirm. It won\'t come back until your deck reshuffles'
         };
         return descriptions[cardName];
     }
@@ -1561,7 +1589,7 @@ class FootballGame {
         });
         document.getElementById('undo-btn').onclick = () => this.undoLastPlay();
         document.getElementById('swap-btn').onclick = () => this.showSwapModal();
-        setInterval(() => { this.tickSwaps(); this.tickKickoff(); }, 30000);
+        setInterval(() => { this.tickSwaps(); this.tickKickoff(); this.updateEndGameButton(); }, 30000);
         document.getElementById('kickoff-start-btn').onclick = () => this.startNow();
         document.getElementById('kickoff-change-btn').onclick = () => this.openKickoffEdit();
         document.getElementById('kickoff-save-btn').onclick = () => this.saveKickoffEdit();
@@ -1585,6 +1613,8 @@ class FootballGame {
         });
         document.getElementById('host-end-btn').onclick = () => this.showEndMenu();
         document.getElementById('top-undo-btn').onclick = () => this.undoLastPlay();
+        document.getElementById('reopen-btn').onclick = () => this.reopenGame();
+        document.getElementById('modal-reopen-btn').onclick = () => this.reopenGame();
     }
 
     // ---------- Updates: a phone left open keeps old code until it reloads ----------
@@ -1827,7 +1857,7 @@ class FootballGame {
             }
         });
         box.append(
-            el('div', 'modal-title confirm-title', 'Wrap up the game'),
+            el('div', 'modal-title confirm-title', `Wrap up ${this.gameLabel(this.mp.session) || `game ${this.mp.session.gameCode}`}`),
             el('p', 'confirm-text', 'Send a last call so everyone can play their final cards, then end the game. ' +
                 'Ending posts every final score in the chat.'),
             this.buttonGroup(call,
@@ -2073,7 +2103,7 @@ class FootballGame {
         });
         refresh();
         box.append(el('h3', '', '🗑️ Discard a Card'),
-            el('p', 'swap-sub', 'Pick the card you don\'t think will happen. It goes back into the deck, and this Discard card is used up.'),
+            el('p', 'swap-sub', 'Pick the card you don\'t think will happen. It goes on your played pile (it won\'t come back unless your deck reshuffles), and this Discard card is used up.'),
             grid, this.buttonGroup(go, this.button('Cancel', 'btn-secondary', close)));
     }
 
@@ -2091,15 +2121,14 @@ class FootballGame {
             this.hand.splice(cardToDiscardIndex, 1);
         }
         
-        // Put discarded card back into deck
-        this.cards.push(cardToDiscard);
-        this.cards = this.shuffleDeck(this.cards);
+        // The discarded card goes on the played pile: it comes back only if the deck runs out and reshuffles.
+        this.discardPile.push(cardToDiscard);
         
         this.idleSince = Date.now();
         // Undo can't reach back past a Discard: the hand it would restore no longer exists.
         this.playHistory = [];
         this.hideUndoBar();
-        this.showMessage(`Discarded ${cardToDiscard.name} back to deck`, 'info');
+        this.showMessage(`🗑️ Discarded ${cardToDiscard.name}. It won't come back unless your deck reshuffles.`, 'info');
         this.queueEvent('discard', cardToDiscard.name, 0);
         this.autoDrawCards();   // refill if the discard left 2 or fewer cards
         this.displayHand();
@@ -2316,6 +2345,10 @@ class FootballGame {
         
         container.innerHTML = '';
         container.classList.remove('at-limit');
+        // A traded-in card loses its "New from" tag once it leaves the hand.
+        const inHand = new Set(this.hand.map(c => c.id));
+        [...this.tradedIn.keys()].forEach(id => { if (!inHand.has(id)) this.tradedIn.delete(id); });
+        document.getElementById('hand-count').textContent = this.hand.length ? `(${this.hand.length})` : '';
         container.classList.toggle('short-text', this.cardTextMode === 'short');
         const toggle = document.getElementById('card-text-toggle');
         toggle.textContent = this.cardTextMode === 'short' ? 'Text: Short' : 'Text: Full';
@@ -2349,6 +2382,8 @@ class FootballGame {
     static TIPS = {
         basics: '🏈 <b>Play a card only after it really happens</b> on the field, never before. ' +
                 '<b>One card per real play:</b> two touchdowns for two Touchdown cards. Wrong card? Tap UNDO.',
+        redzone: '📺 <b>RedZone game:</b> anything you see live, on a replay or a Rewind, or hear the announcer say ' +
+                 'happened, counts. Your deck has twice the common cards, so it lasts all afternoon.',
         double: '⚡ <b>Double Next:</b> your next scoring card counts 2×. Play it just before a big one, like a Touchdown.',
         trade: '🔀 <b>Trade Deadline:</b> play it to swap a random card of yours for a random card from a random ' +
                'player\'s hand. A gamble: you might get a Touchdown, or their Safety. It can\'t be undone.',
@@ -2361,6 +2396,7 @@ class FootballGame {
         const has = name => this.hand.some(c => c.name === name);
         const want = this.finished ? null : [
             ['basics', this.hand.length > 0 && !this.beforeKickoff()],
+            ['redzone', this.isRedZone()],
             ['double', has('Double Next')],
             ['trade', has('Trade Deadline')],
             ['swap', Boolean(this.mp.session) && this.swaps > 0 && this.swapClockRunning() && Date.now() - this.idleSince > 10 * 60 * 1000]
@@ -2503,9 +2539,12 @@ class FootballGame {
 
     // Shows the "are you sure?" box; resolves true if they confirm.
     // danger: the big red "ARE YOU SURE?" look, for ending a game.
-    askConfirm(title, text, yesLabel, danger = false) {
+    askConfirm(title, text, yesLabel, danger = false, subject = '') {
         document.querySelector('#confirm-modal .confirm-content').classList.toggle('confirm-danger', danger);
         document.getElementById('confirm-title').textContent = title;
+        const subjectEl = document.getElementById('confirm-subject');
+        subjectEl.textContent = subject;
+        subjectEl.style.display = subject ? '' : 'none';
         document.getElementById('confirm-text').textContent = text;
         document.getElementById('confirm-yes-btn').textContent = yesLabel;
         document.getElementById('confirm-modal').classList.add('active');
@@ -2522,11 +2561,14 @@ class FootballGame {
 
     async confirmEndGame() {
         if (this.finished) return;
-        if (!this.mp.session) return;
+        const session = this.mp.session;
+        if (!session) return;
+        const name = this.gameLabel(session) || `Game ${session.gameCode}`;
         const yes = await this.askConfirm('⚠️ ARE YOU SURE?',
-            'This ends the game for EVERYONE, right now. Every final score is locked in, cards left in ' +
-            'each hand count against them, and no one can play another card. This can\'t be undone.',
-            'Yes, end it for everyone', true);
+            `This ends ${name} (code ${session.gameCode}) for EVERYONE, right now. Every final score is locked in, ` +
+            'cards left in each hand count against them, and no one can play another card. ' +
+            'Wrong game? You can reopen it within 10 minutes.',
+            `Yes, end ${name}`, true, `End “${name}”?`);
         if (!yes) return;
 
         const btn = document.getElementById('end-game-btn');
@@ -2534,6 +2576,7 @@ class FootballGame {
         try {
             await this.mp.endGame();
             this.endedByMe = true;
+            this.endedAt = Date.now();
             await this.finishMultiplayerGame();
         } catch (err) {
             this.showMessage(err.message, 'info');
@@ -2568,6 +2611,7 @@ class FootballGame {
             if (this.confirmResolve) this.closeConfirm(false);
             this.showEndGameModal(finalScore + handPenalty, this.hand.length, handPenalty, finalScore, isNewBest,
                                   this.whoEndedIt(row.player_id));
+            this.updateEndGameButton();
         } catch (err) {
             console.error(err);
         } finally {
@@ -2582,6 +2626,71 @@ class FootballGame {
         document.getElementById('end-game-btn').style.display = canEnd ? '' : 'none';
         document.getElementById('host-end-btn').style.display = canEnd && session ? '' : 'none';
         document.getElementById('undo-btn').style.display = this.finished ? 'none' : '';
+        const reopen = this.canReopen();
+        document.getElementById('reopen-btn').style.display = reopen ? '' : 'none';
+        document.getElementById('modal-reopen-btn').style.display = reopen ? '' : 'none';
+    }
+
+    // ↶ Reopen: whoever ended the game can take it back for 10 minutes (the server checks too).
+    static REOPEN_MS = 10 * 60 * 1000;
+
+    canReopen() {
+        if (!this.finished || !this.mp.session) return false;
+        const ev = [...this.feedEvents].reverse().find(e => e.kind === 'game_end');
+        const mine = ev ? ev.player_id === this.mp.session.playerId : this.endedByMe;
+        const at = ev ? Date.parse(ev.created_at) : this.endedAt;
+        return Boolean(mine && at && Date.now() - at < FootballGame.REOPEN_MS);
+    }
+
+    async reopenGame() {
+        const name = this.gameLabel(this.mp.session) || `game ${this.mp.session.gameCode}`;
+        // The results box steps aside so the question is on top; it comes back on "no".
+        const results = document.getElementById('end-game-modal');
+        const resultsOpen = results.classList.contains('active');
+        results.classList.remove('active');
+        const yes = await this.askConfirm('↶ Reopen the game?',
+            `${name} goes back to where it was before it ended: everyone's cards come back, the points ` +
+            'taken for cards left in hand are returned, and play goes on.', 'Reopen It');
+        if (!yes) {
+            if (resultsOpen) results.classList.add('active');
+            return;
+        }
+        try {
+            await this.mp.reopenGame();
+            await this.reopenFromServer();
+        } catch (err) {
+            this.showMessage(err.message, 'info');
+            this.updateEndGameButton();
+        }
+    }
+
+    // The game was reopened (here or by someone else): load everyone's state back.
+    async reopenFromServer() {
+        if (!this.finished || !this.mp.session || this.reopening) return;
+        this.reopening = true;
+        try {
+            const row = await this.mp.resume();
+            if (!row || row.game_status === 'ended') return;
+            if (row.state) this.restoreState(row.state);
+            this.score = row.score;
+            this.finished = false;
+            this.endedByMe = false;
+            this.endedAt = null;
+            this.writeLocalSave(row.player_id, this.serializeState());
+            document.getElementById('end-game-modal').classList.remove('active');
+            if (this.confirmResolve) this.closeConfirm(false);
+            await this.loadFeed();
+            this.displayHand();
+            this.updateDisplay();
+            this.updateEndGameButton();
+            this.refreshLeaderboard();
+            this.renderWelcome();
+            this.showMessage('↶ The game is back on. Keep playing!', 'special');
+        } catch (err) {
+            console.error(err);
+        } finally {
+            this.reopening = false;
+        }
     }
 
     // "QA Ann ended the game." for the results box, from the feed's 🏁 line.

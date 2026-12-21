@@ -95,10 +95,12 @@ class Multiplayer {
     }
 
     // kickoff: when the real game starts (ISO time), or null for "now".
-    async createGame(name, kickoff = null) {
+    // redZone: 📺 watching many games at once; phones deal a bigger deck.
+    async createGame(name, kickoff = null, redZone = false) {
         const rows = await this.rpc('create_game', {
             p_name: (name || '').trim().slice(0, 60) || 'Football Cards',
-            p_kickoff: kickoff
+            p_kickoff: kickoff,
+            p_redzone: Boolean(redZone)
         });
         return rows[0].code;
     }
@@ -163,6 +165,16 @@ class Multiplayer {
         });
         if (!ok) throw new Error('Could not end the game. Try again.');
         this.session.gameStatus = 'ended';
+    }
+
+    // Whoever ended the game can reopen it for 10 minutes.
+    async reopenGame() {
+        const ok = await this.rpc('reopen_game', {
+            p_player_id: this.session.playerId,
+            p_token: this.session.token
+        });
+        if (!ok) throw new Error('Could not reopen the game. Try again.');
+        this.session.gameStatus = 'active';
     }
 
     // React to someone else's play: 👏 🔥 😂 or 🚩 (doubt it).
@@ -235,7 +247,7 @@ class Multiplayer {
         const kicked = new Date(now - 10 * 3600 * 1000).toISOString();
         const { data, error } = await this.client
             .from('games')
-            .select('code, name, created_at, kickoff_at, players!players_game_id_fkey(count)')
+            .select('code, name, created_at, kickoff_at, redzone, players!players_game_id_fkey(count)')
             .eq('status', 'active')
             .or(`kickoff_at.gte.${kicked},and(kickoff_at.is.null,created_at.gte.${opened})`)
             .order('created_at', { ascending: false })
@@ -255,7 +267,7 @@ class Multiplayer {
         if (!codes.length) return [];
         const { data, error } = await this.client
             .from('games')
-            .select('code, name, status, kickoff_at, players!players_game_id_fkey(count)')
+            .select('code, name, status, kickoff_at, redzone, players!players_game_id_fkey(count)')
             .in('code', codes);
         if (error) throw new Error(error.message);
         return data.map(Multiplayer.withPlayerCount);

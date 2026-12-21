@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Football Cards</title>
-    <link rel="stylesheet" href="styles.css?v=2026-12-20.9">
+    <link rel="stylesheet" href="styles.css?v=2026-12-21.1">
 </head>
 <body>
     <div id="update-banner" class="update-banner" role="status" style="display: none;">
@@ -57,6 +57,10 @@
                         </div>
                         <span class="kickoff-fields-hint">Set up games days ahead: cards unlock at kickoff. Leave the time blank to start right away.</span>
                     </div>
+                    <label id="host-redzone-label" class="redzone-check" style="display: none;">
+                        <span class="redzone-row"><input id="host-redzone" type="checkbox"> 📺 RedZone: many games at once</span>
+                        <span class="kickoff-fields-hint">Everyone gets a bigger deck (twice the common cards), and anything shown, replayed or announced counts.</span>
+                    </label>
                     <button type="submit" id="join-btn" class="btn btn-primary">Join Game</button>
                 </form>
                 <p class="mp-hint" id="join-hint">Rejoining? Enter the same game code and name to pick up where you left off.</p>
@@ -76,6 +80,8 @@
                     <button type="button" id="top-undo-btn" class="top-undo-btn" style="display: none;">↶ Undo</button>
                     <button type="button" id="host-end-btn" class="host-end-btn" style="display: none;"
                             aria-label="Last call or end the game">🏁 End</button>
+                    <button type="button" id="reopen-btn" class="host-end-btn" style="display: none;"
+                            aria-label="Reopen the game you just ended">↶ Reopen</button>
                 </div>
                 <div class="bar-row">
                     <div class="bar-score" aria-label="Your score">
@@ -104,7 +110,7 @@
             <section class="tab-panel active" data-panel="cards">
                 <div class="hand-section">
                     <div class="section-head">
-                        <h3>Your Cards</h3>
+                        <h3>Your Cards <span id="hand-count" class="hand-count"></span></h3>
                         <button type="button" id="card-text-toggle" class="mini-toggle"
                                 aria-label="Show full card text">Text: Short</button>
                     </div>
@@ -168,6 +174,7 @@
                         <button type="button" class="feed-filter-btn active" data-filter="all" role="tab" aria-selected="true">All</button>
                         <button type="button" class="feed-filter-btn" data-filter="chat" role="tab" aria-selected="false">💬 Chat</button>
                         <button type="button" class="feed-filter-btn" data-filter="plays" role="tab" aria-selected="false">🏈 Plays</button>
+                        <button type="button" class="feed-filter-btn" data-filter="mine" role="tab" aria-selected="false">🙋 Mine</button>
                     </div>
                     <ul id="play-feed" class="play-feed" aria-live="polite"></ul>
                 </div>
@@ -197,6 +204,7 @@
                     <li><b>One card per real play.</b> Two of the same card need two real plays: two touchdowns for two Touchdown cards.</li>
                     <li><b>Everyone can play the same moment.</b> If there's a touchdown, everyone holding a Touchdown card can play it, whichever team scored.</li>
                     <li><b>One play can match several cards.</b> An interception returned for a score can be Interception and Pick Six.</li>
+                    <li><b>📺 RedZone games</b> (many games at once): anything you see live, on a replay or a Rewind, or hear the announcer say happened, counts. Everyone gets twice the common cards, so the deck lasts all afternoon.</li>
                     <li><b>Pro or college, the cards work the same.</b> Coach's Challenge counts the NFL red flag and a college coach asking for a review; booth reviews don't count. Overtime periods count as quarters, and college overtime 2-point plays count as Two-Point Conversions.</li>
                     <li><b>Your hand:</b> you start with 7 cards. When you're down to 2, it refills to 7 on its own.</li>
                     <li><b>Stuck with cards that won't come up?</b> Tap <b>🔄 Swap</b> to trade any of them for new ones. You get 2 Swaps per game. The 1st is ready from the start. The 2nd unlocks once you go 15 minutes without playing a card. The clock starts at your first card, and each card you play restarts it.</li>
@@ -209,11 +217,12 @@
                     <li><b>Draw Cards:</b> take 2 more cards.</li>
                     <li><b>Every 10th card</b> you play adds +5. The 🎯 chip at the top counts down to the next one.</li>
                     <li><b>🔀 Trade Deadline</b> (rainbow border): swaps a random card from your hand with a random card from a random player's hand. A gamble, and it can't be undone. Both players get a pop-up showing the card they lost and the one they got, and the new card is tagged 🔀 in their hand. Every trade shows in the feed, under both Chat and Plays.</li>
-                    <li><b>Discard:</b> tap it, pick a card you don't think will happen, and confirm. That card goes back into your deck and may come back later.</li>
+                    <li><b>Discard:</b> tap it, pick a card you don't think will happen, and confirm. That card goes onto your played pile, so it only comes back if your deck runs out and reshuffles.</li>
                 </ul>
                 <h4>The end</h4>
                 <ul class="rules-list">
-                    <li><b>Anyone</b> can end the game at the final whistle with the <b>🏁 End</b> button at the top. <b>📣 Last Call</b> there warns everyone in chat first. After the end, no one can play, and the chat posts everyone's final score.</li>
+                    <li><b>When does it end?</b> When the real game ends; in a RedZone game, when the last game ends. <b>Anyone</b> can end it with the <b>🏁 End</b> button at the top. <b>📣 Last Call</b> there warns everyone in chat first. After the end, no one can play, and the chat posts everyone's final score.</li>
+                    <li><b>Ended the wrong game?</b> Whoever ended it can tap <b>↶ Reopen</b> within 10 minutes. Everyone's cards and points come back.</li>
                     <li><b>Cards left in your hand count against you</b>, by their points. Late in the game, a fresh refill of 7 cards can cost a lot.</li>
                     <li><b>🎟 Jackpots are free to hold:</b> ⭐ rare and 🏆 legendary cards (Pick Six, Hail Mary, Safety, Coach's Challenge, Blocked Kick, Red Zone Stop, Two-Point Conversion) cost nothing at the end.</li>
                 </ul>
@@ -221,7 +230,7 @@
                 <p class="rarity-row"><span>💎 Uncommon</span><span>⭐ Rare</span><span>🏆 Legendary</span></p>
                 <h4>With friends</h4>
                 <ul class="rules-list">
-                    <li>💬 <b>Feed &amp; Chat</b> shows every play and everyone's messages; switch between All, 💬 Chat and 🏈 Plays. Type a message or tap a quick one. Tap someone's line to react; 🚩 means you doubt it happened.</li>
+                    <li>💬 <b>Feed &amp; Chat</b> shows every play and everyone's messages; switch between All, 💬 Chat, 🏈 Plays and 🙋 Mine (just your own plays, discards, swaps and trades). Type a message or tap a quick one. Tap someone's line to react; 🚩 means you doubt it happened.</li>
                     <li>🏆 <b>Board</b> has the live scores. 📨 shares the invite link.</li>
                     <li>🏈 <b>Several games?</b> Tap <b>‹ Games</b> at the top. <b>Your Games</b> lists every game on this phone, and <b>Upcoming &amp; Live Games</b> lets you join another with one tap. Hosts can name each game, set its kickoff time (Central), and set up games days ahead.</li>
                     <li>🕐 <b>Before kickoff</b> you can join, look at your hand and chat. Cards unlock at the kickoff time; the host can start early or change the time.</li>
@@ -238,6 +247,7 @@
         <div id="confirm-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
             <div class="modal-content confirm-content">
                 <div class="modal-title confirm-title" id="confirm-title">End the game?</div>
+                <div id="confirm-subject" class="confirm-subject" style="display: none;"></div>
                 <p id="confirm-text" class="confirm-text"></p>
                 <div class="button-group">
                     <button id="confirm-yes-btn" class="btn btn-danger">End Game</button>
@@ -274,14 +284,15 @@
                 <div class="button-group">
                     <button id="modal-continue-btn" class="btn btn-primary">Play Another Game</button>
                     <button id="modal-results-btn" class="btn btn-secondary">See Final Standings</button>
+                    <button id="modal-reopen-btn" class="btn btn-secondary" style="display: none;">↶ Reopen Game (ended by mistake)</button>
                 </div>
             </div>
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js?v=2026-12-20.9"></script>
-    <script src="multiplayer.js?v=2026-12-20.9"></script>
-    <script src="game.js?v=2026-12-20.9"></script>
+    <script src="config.js?v=2026-12-21.1"></script>
+    <script src="multiplayer.js?v=2026-12-21.1"></script>
+    <script src="game.js?v=2026-12-21.1"></script>
 </body>
 </html>

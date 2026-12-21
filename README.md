@@ -75,20 +75,24 @@ friends can join with a code and compete on a live leaderboard.
   every screen shows its final score, and no one can play or join after that.
   Everyone also has **🏁 End** in the top bar, with **📣 Send Last Call** (posts a
   warning in chat). When the game ends the chat posts every final score and
-  congratulates the winner.
+  congratulates the winner. Whoever ended it can **↶ Reopen** it within 10 minutes
+  (the `reopen_game` database function gives back the hand penalties).
 - **Invite:** 📨 opens a QR code of the invite link (for friends in the same room)
   and a button to send the link.
-- **Discard:** tap the Discard card, pick the card to throw back into the deck,
-  then confirm.
+- **Discard:** tap the Discard card, pick the card to throw away, then confirm. It goes
+  on the played pile, so it only comes back when the deck reshuffles.
 - **The deck** (102 cards per player) is the `CARD_TYPES` list in `game.js`. Rare
   plays (Safety, Coach's Challenge, Pick Six, Hail Mary, Two-Point Conversion, Red
-  Zone Stop) have 1 copy each. Point changes there also apply to games in progress.
+  Zone Stop, Blocked Kick) have 1 copy each.
+- **📺 RedZone games** (a checkbox when hosting, `games.redzone`): phones deal twice
+  the common cards except Punt (162 cards), and a tip explains that anything shown,
+  replayed or announced counts. Point changes there also apply to games in progress.
   To see how cards are doing in real games, use the `game-review` skill.
 - **Updates:** phones check for a new version every 5 minutes and when the app comes
   back to the front. On the games list it updates by itself; in a game it shows a
   pop-up (once per version) and a yellow **Update** bar; both save, reload and go
   back to the game. It compares
-  `APP_VERSION` in `game.js`, so **bump `APP_VERSION` with every deploy**.
+  `APP_VERSION` in `game.js`, so **bump the version with `scripts/bump-version.sh` with every deploy**.
 - Anyone who types an existing player's name gets that player's game. That's on
   purpose, to keep joining simple. (The database still takes a PIN; the app sends
   the same one, 0000, for everyone.)
