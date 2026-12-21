@@ -211,6 +211,7 @@ select g.code, p.name,
        count(*) filter (where x->>'name' in ('Coach''s Challenge', 'Challenge Flag')) as coachs_challenge,
        count(*) filter (where x->>'name' = 'Sack') as sack,
        count(*) filter (where x->>'name' = 'Fumble Recovery') as fumble_recovery,
+       count(*) filter (where x->>'name' = 'Punt') as punt,
        max((x->>'points')::int) filter (where x->>'name' = 'Safety') as safety_pts_saved
   from reviewed g
   join players p on p.game_id = g.id

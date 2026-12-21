@@ -75,7 +75,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-21.2';
+    static APP_VERSION = '2026-12-21.3';
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
     static isJackpot(card) {
@@ -108,9 +108,9 @@ class FootballGame {
         { name: 'Safety', points: 10, type: 'event', count: 1, rarity: 'rare' },
         { name: 'Penalty', points: 2, type: 'event', count: 4, rarity: 'common' },
         { name: 'First Down', points: 1, type: 'event', count: 8, rarity: 'common' },
-        { name: 'Punt', points: 1, type: 'event', count: 5, rarity: 'common' },
-        { name: 'Running Play', points: 1, type: 'event', count: 10, rarity: 'common' },
-        { name: 'Completed Pass', points: 2, type: 'event', count: 8, rarity: 'common' },
+        { name: 'Punt', points: 1, type: 'event', count: 3, rarity: 'common' },
+        { name: 'Running Play', points: 1, type: 'event', count: 11, rarity: 'common' },
+        { name: 'Completed Pass', points: 2, type: 'event', count: 9, rarity: 'common' },
         { name: 'Incomplete Pass', points: 2, type: 'event', count: 8, rarity: 'common' },
         { name: 'Timeout', points: 1, type: 'event', count: 6, rarity: 'common' },
         { name: 'Third Down Conversion', points: 3, type: 'event', count: 4, rarity: 'uncommon' },
