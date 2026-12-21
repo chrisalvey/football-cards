@@ -81,11 +81,11 @@ friends can join with a code and compete on a live leaderboard.
   and a button to send the link.
 - **Discard:** tap the Discard card, pick the card to throw away, then confirm. It goes
   on the played pile, so it only comes back when the deck reshuffles.
-- **The deck** (102 cards per player) is the `CARD_TYPES` list in `game.js`. Rare
+- **The deck** (108 cards per player) is the `CARD_TYPES` list in `game.js`. Rare
   plays (Safety, Coach's Challenge, Pick Six, Hail Mary, Two-Point Conversion, Red
   Zone Stop, Blocked Kick) have 1 copy each.
 - **📺 RedZone games** (a checkbox when hosting, `games.redzone`): phones deal twice
-  the common cards except Punt (162 cards), and a tip explains that anything shown,
+  the common cards except Punt (174 cards), and a tip explains that anything shown,
   replayed or announced counts. Point changes there also apply to games in progress.
   To see how cards are doing in real games, use the `game-review` skill.
 - **Updates:** phones check for a new version every 5 minutes and when the app comes

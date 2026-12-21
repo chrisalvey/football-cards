@@ -75,7 +75,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-21.1';
+    static APP_VERSION = '2026-12-21.2';
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
     static isJackpot(card) {
@@ -102,6 +102,8 @@ class FootballGame {
         { name: 'Field Goal', points: 3, type: 'event', count: 6, rarity: 'common' },
         { name: 'Interception', points: 5, type: 'event', count: 3, rarity: 'uncommon', category: 'defensive' },
         { name: 'Turnover', points: 4, type: 'event', count: 3, rarity: 'uncommon', category: 'defensive' },
+        { name: 'Any Score', points: 3, type: 'event', count: 3, rarity: 'common' },
+        { name: 'Loss of Yards', points: 2, type: 'event', count: 3, rarity: 'common' },
         { name: 'Sack', points: 3, type: 'event', count: 4, rarity: 'common', category: 'defensive' },
         { name: 'Safety', points: 10, type: 'event', count: 1, rarity: 'rare' },
         { name: 'Penalty', points: 2, type: 'event', count: 4, rarity: 'common' },
@@ -1457,6 +1459,8 @@ class FootballGame {
             'Third Down Conversion': 'A 3rd down that gains a first down or scores a touchdown',
             'Double Next': 'Play this card, then your next scoring card scores 2x points',
             'Draw Cards': 'Add 2 cards to your hand (up to 10 card limit)',
+            'Any Score': 'Any touchdown, field goal or safety, by either team: offense, defense or a return (a blocked or missed kick run back for a TD counts). Pros and college. The extra point or 2-point try after a TD doesn\'t count on its own',
+            'Loss of Yards': 'The ball ends up behind where the play started: a sack, a tackle for loss, a bad snap, a kneel-down, or a penalty on the offense (false start, holding, delay of game). Any down, 4th down included',
             'Turnover': 'The defense takes the ball: any interception or lost fumble (a fumble the offense keeps doesn\'t count)',
             'Fumble Recovery': 'Opposing team recovers a fumble, resulting in change of possession (includes muffed punts - excludes same team recovering own fumble)',
             'Pick Six': 'Interception returned for touchdown',
