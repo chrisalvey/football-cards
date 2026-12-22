@@ -75,7 +75,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-22.1';
+    static APP_VERSION = '2026-12-22.2';
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
     static isJackpot(card) {
@@ -1331,9 +1331,10 @@ class FootballGame {
         const addRow = (r, rank) => {
             const div = el('div', 'leaderboard-row' + (r.is_me ? ' me' : ''));
             const name = el('span', 'leaderboard-name', r.name);
-            const record = `${r.beaten}–${r.lost}${r.tied ? `–${r.tied}` : ''}`;
-            name.appendChild(el('div', 'leaderboard-meta',
-                `${record} · won ${r.wins} of ${r.games} game${r.games === 1 ? '' : 's'}`));
+            const faced = r.beaten + r.lost + r.tied;
+            name.appendChild(el('div', 'leaderboard-meta season-meta',
+                `Beat ${r.beaten} of ${faced} opponent${faced === 1 ? '' : 's'}${r.tied ? ` (tied ${r.tied})` : ''}` +
+                ` · won ${r.wins} of ${r.games} game${r.games === 1 ? '' : 's'}`));
             div.append(el('span', 'leaderboard-rank', rank), name,
                 el('span', 'leaderboard-score', rank ? `${Math.round(pct(r) * 100)}%` : ''));
             table.appendChild(div);
