@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Football Cards</title>
-    <link rel="stylesheet" href="styles.css?v=2026-12-21.3">
+    <link rel="stylesheet" href="styles.css?v=2026-12-22.1">
 </head>
 <body>
     <div id="update-banner" class="update-banner" role="status" style="display: none;">
@@ -43,9 +43,16 @@
                                autocapitalize="characters" autocorrect="off" spellcheck="false">
                     </label>
                     <div id="code-suggest" class="code-suggest" style="display: none;"></div>
-                    <label>Your name
-                        <input id="join-name" maxlength="24" placeholder="Name" required>
-                    </label>
+                    <div id="name-field" class="name-field">
+                        <label for="join-name">Your name</label>
+                        <div class="name-row">
+                            <input id="join-name" maxlength="24" placeholder="Name" required role="combobox"
+                                   aria-expanded="false" aria-controls="name-list" aria-autocomplete="list">
+                            <button type="button" id="name-toggle" class="name-toggle" style="display: none;"
+                                    aria-label="Show names of past players" aria-controls="name-list">▾</button>
+                        </div>
+                        <div id="name-list" class="name-list" role="listbox" aria-label="Past players" style="display: none;"></div>
+                    </div>
                     <label id="host-title-label" style="display: none;">Name this game (optional)
                         <input id="host-title" maxlength="60" placeholder="e.g. Iowa vs Tennessee">
                     </label>
@@ -149,6 +156,12 @@
                     <div class="leaderboard" id="game-leaderboard"></div>
                     <button type="button" class="btn btn-secondary share-invite-btn board-share">📨 Invite More Friends</button>
                 </div>
+                <div id="season-section" class="hand-section" style="display: none;">
+                    <h3>Season Standings</h3>
+                    <div id="season-table"></div>
+                    <p class="mp-hint">You beat everyone you finish ahead of. A game counts once you've played 10 cards in it.
+                        Play 3 games to get a rank.</p>
+                </div>
             </section>
 
             <!-- Feed tab (multiplayer) -->
@@ -232,6 +245,7 @@
                 <ul class="rules-list">
                     <li>💬 <b>Feed &amp; Chat</b> shows every play and everyone's messages; switch between All, 💬 Chat, 🏈 Plays and 🙋 Mine (just your own plays, discards, swaps and trades). Type a message or tap a quick one. Tap someone's line to react; 🚩 means you doubt it happened.</li>
                     <li>🏆 <b>Board</b> has the live scores. 📨 shares the invite link.</li>
+                    <li>📊 <b>Season Standings</b> are under the Board once the game kicks off. In every finished game you beat each player you finish ahead of and lose to each one ahead of you; the % is how many you've beaten. Games where you played fewer than 10 cards don't count, and you're ranked after 3 games. Use the same name every time so your games add up.</li>
                     <li>🏈 <b>Several games?</b> Tap <b>‹ Games</b> at the top. <b>Your Games</b> lists every game on this phone, and <b>Upcoming &amp; Live Games</b> lets you join another with one tap. Hosts can name each game, set its kickoff time (Central), and set up games days ahead.</li>
                     <li>🕐 <b>Before kickoff</b> you can join, look at your hand and chat. Cards unlock at the kickoff time; the host can start early or change the time.</li>
                 </ul>
@@ -291,8 +305,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js?v=2026-12-21.3"></script>
-    <script src="multiplayer.js?v=2026-12-21.3"></script>
-    <script src="game.js?v=2026-12-21.3"></script>
+    <script src="config.js?v=2026-12-22.1"></script>
+    <script src="multiplayer.js?v=2026-12-22.1"></script>
+    <script src="game.js?v=2026-12-22.1"></script>
 </body>
 </html>

@@ -75,7 +75,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-21.3';
+    static APP_VERSION = '2026-12-22.1';
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
     static isJackpot(card) {
@@ -361,6 +361,7 @@ class FootballGame {
             ? "You'll get a game code and an invite link to send. Anyone in the game can end it at the final whistle. " +
               'You can host several games at once: each one shows up under Your Games.'
             : 'Rejoining? Enter the same game code and name to pick up where you left off.';
+        this.loadPastNames();
     }
 
     // The screen came back on (or the network did): live updates may have been missed.
@@ -425,6 +426,7 @@ class FootballGame {
     static SHARED_PIN = '0000';
 
     async joinGame(code, name) {
+        name = FootballGame.tidyName(name);
         const btn = document.getElementById('join-btn');
         btn.disabled = true;
         try {
@@ -605,6 +607,7 @@ class FootballGame {
     prefillJoin(code) {
         this.setJoinMode('join');
         document.getElementById('join-code').value = code;
+        this.loadPastNames();
         const nameEl = document.getElementById('join-name');
         if (!nameEl.value) nameEl.value = localStorage.getItem('football_player_name') || '';
         document.getElementById('mp-join-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -705,6 +708,7 @@ class FootballGame {
             if (navigator.vibrate) navigator.vibrate(60);
             this.displayHand();
             this.updateSwapButton();
+            if (this.activeTab === 'board') this.refreshSeason();
         }
         this.wasLocked = locked;
         this.updateKickoffBanner();
@@ -932,6 +936,7 @@ class FootballGame {
             this.unread = 0;
             this.updateFeedBadge();
         }
+        if (name === 'board') this.refreshSeason();
         window.scrollTo({ top: 0 });
     }
 
@@ -1213,6 +1218,7 @@ class FootballGame {
         this.resetGameState();
         document.getElementById('game-code-badge').style.display = 'none';
         document.getElementById('game-leaderboard-section').style.display = 'none';
+        document.getElementById('season-section').style.display = 'none';
         document.getElementById('feed-section').style.display = 'none';
         this.feedEvents = [];
         this.feedIds = new Set();
@@ -1287,6 +1293,140 @@ class FootballGame {
             div.append(rank, name, el('span', 'leaderboard-score', String(row.score)));
             container.appendChild(div);
         });
+    }
+
+    // ---------- 📊 Season standings (Board tab, once the game has kicked off) ----------
+
+    static SEASON_MIN_GAMES = 3;
+
+    async refreshSeason() {
+        const session = this.mp.session;
+        const box = document.getElementById('season-section');
+        if (!session || this.beforeKickoff()) {
+            box.style.display = 'none';
+            return;
+        }
+        try {
+            const rows = await this.mp.seasonStandings();
+            if (this.mp.session && this.mp.session.playerId === session.playerId) this.renderSeason(rows);
+        } catch (err) {
+            console.error(err);   // keep whatever is showing
+        }
+    }
+
+    // Share of opponents beaten, 0 to 1; a tie counts as half.
+    static seasonPct(r) {
+        return (r.beaten + r.tied / 2) / (r.beaten + r.lost + r.tied);
+    }
+
+    renderSeason(rows) {
+        const box = document.getElementById('season-section');
+        const table = document.getElementById('season-table');
+        table.innerHTML = '';
+        box.style.display = rows.length ? '' : 'none';
+        const pct = FootballGame.seasonPct;
+        const sorted = [...rows].sort((a, b) => pct(b) - pct(a) || b.games - a.games || a.name.localeCompare(b.name));
+        const ranked = sorted.filter(r => r.games >= FootballGame.SEASON_MIN_GAMES);
+        const fresh = sorted.filter(r => r.games < FootballGame.SEASON_MIN_GAMES);
+        const addRow = (r, rank) => {
+            const div = el('div', 'leaderboard-row' + (r.is_me ? ' me' : ''));
+            const name = el('span', 'leaderboard-name', r.name);
+            const record = `${r.beaten}–${r.lost}${r.tied ? `–${r.tied}` : ''}`;
+            name.appendChild(el('div', 'leaderboard-meta',
+                `${record} · won ${r.wins} of ${r.games} game${r.games === 1 ? '' : 's'}`));
+            div.append(el('span', 'leaderboard-rank', rank), name,
+                el('span', 'leaderboard-score', rank ? `${Math.round(pct(r) * 100)}%` : ''));
+            table.appendChild(div);
+        };
+        ranked.forEach(r => addRow(r, String(1 + ranked.filter(o => pct(o) > pct(r)).length)));
+        if (fresh.length) {
+            table.appendChild(el('div', 'season-subhead', `Just getting started (under ${FootballGame.SEASON_MIN_GAMES} games)`));
+            fresh.forEach(r => addRow(r, ''));
+        }
+    }
+
+    // ---------- Your name: type it, or pick one used before ----------
+
+    // Past names load once there's a whole game code to show.
+    async loadPastNames() {
+        const code = this.joinMode === 'host' ? '' : document.getElementById('join-code').value.trim().toUpperCase();
+        if (code === this.namesCode) return;
+        this.namesCode = code;
+        this.pastNames = [];
+        this.closeNameList();
+        document.getElementById('name-toggle').style.display = 'none';
+        if (!this.mp.enabled || !/^[A-Z0-9]{5}$/.test(code)) return;
+        try {
+            const names = await this.mp.pastPlayerNames(code);
+            if (code !== this.namesCode) return;   // the code changed meanwhile
+            this.pastNames = names;
+            document.getElementById('name-toggle').style.display = names.length ? '' : 'none';
+            if (document.activeElement === document.getElementById('join-name')) this.openNameList();
+        } catch (err) {
+            console.error(err);   // typing a name still works
+            if (code === this.namesCode) this.namesCode = null;
+        }
+    }
+
+    // filter: what's been typed; blank shows every name.
+    openNameList(filter = '') {
+        const list = document.getElementById('name-list');
+        const input = document.getElementById('join-name');
+        const typed = FootballGame.tidyName(filter).toLowerCase();
+        const names = (this.pastNames || []).filter(n => n.name.toLowerCase().includes(typed));
+        list.innerHTML = '';
+        if (!names.length) {
+            this.closeNameList();
+            return;
+        }
+        names.forEach(n => {
+            const btn = el('button', 'name-option', n.name);
+            btn.type = 'button';
+            btn.setAttribute('role', 'option');
+            btn.setAttribute('aria-selected', String(n.name.toLowerCase() === FootballGame.tidyName(input.value).toLowerCase()));
+            if (n.in_game) btn.appendChild(el('small', '', 'already in this game'));
+            btn.onclick = () => {
+                input.value = n.name;
+                this.closeNameList();
+            };
+            list.appendChild(btn);
+        });
+        list.style.display = '';
+        input.setAttribute('aria-expanded', 'true');
+    }
+
+    closeNameList() {
+        document.getElementById('name-list').style.display = 'none';
+        document.getElementById('join-name').setAttribute('aria-expanded', 'false');
+    }
+
+    // " Mary  Ann " -> "Mary Ann", so one person's games stay together.
+    static tidyName(name) {
+        return String(name || '').trim().replace(/\s+/g, ' ');
+    }
+
+    setupNameField() {
+        const field = document.getElementById('name-field');
+        const input = document.getElementById('join-name');
+        const isOpen = () => input.getAttribute('aria-expanded') === 'true';
+        input.addEventListener('focus', () => this.openNameList());
+        input.addEventListener('input', () => this.openNameList(input.value));
+        document.getElementById('name-toggle').onclick = () => isOpen() ? this.closeNameList() : this.openNameList();
+        field.addEventListener('keydown', e => {
+            if (e.key === 'Escape') this.closeNameList();
+            if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || !(this.pastNames || []).length) return;
+            e.preventDefault();
+            if (!isOpen()) this.openNameList();
+            const options = [...document.querySelectorAll('#name-list .name-option')];
+            const next = options.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+            if (options[next]) options[next].focus();
+        });
+        // Tapping or tabbing anywhere else closes the list.
+        document.addEventListener('pointerdown', e => { if (!field.contains(e.target)) this.closeNameList(); });
+        field.addEventListener('focusout', e => {
+            if (e.relatedTarget && !field.contains(e.relatedTarget)) this.closeNameList();
+        });
+        document.getElementById('join-code').addEventListener('input', () => this.loadPastNames());
     }
 
     // Start screen: your games, games happening now, and the Join / Host form.
@@ -1518,6 +1658,7 @@ class FootballGame {
             if (clean !== codeInput.value) codeInput.value = clean;
             document.getElementById('code-suggest').style.display = 'none';
         });
+        this.setupNameField();
         document.getElementById('join-form').onsubmit = (e) => this.handleJoin(e);
         document.querySelectorAll('.mode-btn').forEach(btn => {
             btn.onclick = () => this.setJoinMode(btn.dataset.mode);
@@ -2612,6 +2753,7 @@ class FootballGame {
             this.updateDisplay();
             this.updateEndGameButton();
             this.refreshLeaderboard();
+            this.refreshSeason();   // this game counts now
             if (this.confirmResolve) this.closeConfirm(false);
             this.showEndGameModal(finalScore + handPenalty, this.hand.length, handPenalty, finalScore, isNewBest,
                                   this.whoEndedIt(row.player_id));
@@ -2688,6 +2830,7 @@ class FootballGame {
             this.updateDisplay();
             this.updateEndGameButton();
             this.refreshLeaderboard();
+            this.refreshSeason();
             this.renderWelcome();
             this.showMessage('↶ The game is back on. Keep playing!', 'special');
         } catch (err) {

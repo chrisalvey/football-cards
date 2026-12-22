@@ -484,6 +484,78 @@ body {
     opacity: 0.75 !important;
 }
 
+/* Your name: type it, or pick one used before */
+.name-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.name-row {
+    display: flex;
+    gap: 6px;
+}
+
+.name-row input {
+    flex: 1;
+    min-width: 0;
+}
+
+.name-toggle {
+    width: 48px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-radius: 10px;
+    background: rgba(0,0,0,0.2);
+    color: #fff;
+    font-size: 18px;
+    cursor: pointer;
+}
+
+.name-list {
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid rgba(255,255,255,0.35);
+    border-radius: 10px;
+    background: rgba(0,0,0,0.35);
+}
+
+.name-option {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 12px;
+    border: 0;
+    border-bottom: 1px solid rgba(255,255,255,0.12);
+    background: none;
+    color: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.name-option:hover,
+.name-option:focus-visible,
+.name-option[aria-selected="true"] {
+    background: rgba(76,175,80,0.35);
+}
+
+.name-option small {
+    opacity: 0.75;
+}
+
+.season-subhead {
+    margin: 12px 0 6px;
+    font-size: 0.85em;
+    opacity: 0.8;
+    text-align: left;
+}
+
+#season-table {
+    margin: 10px 0;
+}
+
 .leaderboard {
     margin-top: 10px;
     text-align: left;

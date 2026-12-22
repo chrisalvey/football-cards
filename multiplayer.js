@@ -294,6 +294,21 @@ class Multiplayer {
         return data;
     }
 
+    // Everyone's record across finished games: { name, games, wins, beaten, lost, tied, is_me }.
+    // Empty before this game's kickoff.
+    async seasonStandings() {
+        return await this.rpc('season_standings', {
+            p_player_id: this.session.playerId,
+            p_token: this.session.token
+        }) || [];
+    }
+
+    // Names people have played under, for the join form: { name, in_game }.
+    // Empty unless the code is for a game still being played.
+    async pastPlayerNames(code) {
+        return await this.rpc('past_player_names', { p_code: code }) || [];
+    }
+
     // Calls onChange whenever any player in this game scores, onGameEnded when
     // the host ends the game, and onEvent for each new play-by-play event.
     subscribe(onChange, onGameEnded, onEvent, onReaction, onGameChange) {

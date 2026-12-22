@@ -30,6 +30,13 @@ friends can join with a code and compete on a live leaderboard.
   back exactly as they were. On the same device, refreshing the page reconnects
   automatically, and when a sleeping phone wakes up it catches up on the feed,
   the leaderboard and any save that didn't go through.
+- **Your name:** once a game code is filled in, the name box has a drop-down of everyone
+  who has played before (or type a new name). Picking the same name keeps your games together.
+- **Season Standings:** on the 🏆 Board tab once the game kicks off, for people in the game.
+  In each finished game you beat everyone you finish ahead of; the % is opponents beaten
+  (a tie counts half). Games with fewer than 10 cards played don't count, and it takes 3
+  games to be ranked. Names match ignoring capitals and extra spaces. Test games
+  ("QA ...") are left out.
 - **Playing a card:** tap a card to lift it, then tap it again to play it. After
   each play a bar at the bottom shows what it scored, with **UNDO**.
 - **How to Play:** the ❓ button on the start screen and the **?** in the scoreboard
