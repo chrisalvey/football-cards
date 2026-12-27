@@ -75,7 +75,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-22.2';
+    static APP_VERSION = '2026-12-27.1';
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
     static isJackpot(card) {
@@ -425,16 +425,24 @@ class FootballGame {
     // shares this one: re-joining with the same name restores that player's game.
     static SHARED_PIN = '0000';
 
-    async joinGame(code, name) {
+    // redZone: given when hosting, where this phone already knows the setting.
+    async joinGame(code, name, redZone = null) {
         name = FootballGame.tidyName(name);
         const btn = document.getElementById('join-btn');
         btn.disabled = true;
         try {
             await this.settleSync();   // finish saving the game on screen before switching
-            // The game's settings decide the deck, so read them before dealing.
-            const [game] = await this.mp.gamesByCode([String(code).trim().toUpperCase()]).catch(() => []);
+            // The game's settings decide the deck, so read them before joining. If they can't be
+            // read, don't join: dealing a guess would leave this player with the wrong deck.
+            if (redZone === null) {
+                const [game] = await this.mp.gamesByCode([String(code).trim().toUpperCase()]).catch(err => {
+                    console.error(err);
+                    throw new Error('Could not reach the game server, so you haven\'t joined yet. Tap Join Game to try again.');
+                });
+                redZone = Boolean(game && game.redzone);
+            }
             const row = await this.mp.join(code, name, FootballGame.SHARED_PIN);
-            this.mp.updateSession({ redZone: Boolean(game && game.redzone) });
+            this.mp.updateSession({ redZone });
             localStorage.setItem('football_player_name', row.player_name || name);
             this.enterMultiplayerGame(row);
             if (row.game_status === 'ended') {
@@ -524,9 +532,10 @@ class FootballGame {
                 return;
             }
             const redZoneEl = document.getElementById('host-redzone');
-            const code = await this.mp.createGame(title, kickoff, redZoneEl.checked);
+            const redZone = redZoneEl.checked;
+            const code = await this.mp.createGame(title, kickoff, redZone);
             document.getElementById('join-code').value = code;
-            await this.joinGame(code, nameEl.value.trim());
+            await this.joinGame(code, nameEl.value.trim(), redZone);
             titleEl.value = '';
             redZoneEl.checked = false;
             document.getElementById('host-time').value = '';
