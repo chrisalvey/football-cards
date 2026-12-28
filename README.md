@@ -81,18 +81,19 @@ friends can join with a code and compete on a live leaderboard.
   (except ⭐ rare and 🏆 legendary cards, which are free to hold),
   every screen shows its final score, and no one can play or join after that.
   Everyone also has **🏁 End** in the top bar, with **📣 Send Last Call** (posts a
-  warning in chat). When the game ends the chat posts every final score and
+  warning in chat, and hands stop refilling; if the game goes on, players down to 2 cards
+  can draw back to 7 after 10 minutes). Players who never played a card aren't scored. When the game ends the chat posts every final score and
   congratulates the winner. Whoever ended it can **↶ Reopen** it within 10 minutes
   (the `reopen_game` database function gives back the hand penalties).
 - **Invite:** 📨 opens a QR code of the invite link (for friends in the same room)
   and a button to send the link.
 - **Discard:** tap the Discard card, pick the card to throw away, then confirm. It goes
   on the played pile, so it only comes back when the deck reshuffles.
-- **The deck** (107 cards per player) is the `CARD_TYPES` list in `game.js`. Rare
-  plays (Safety, Coach's Challenge, Pick Six, Hail Mary, Two-Point Conversion, Red
+- **The deck** (108 cards per player) is the `CARD_TYPES` list in `game.js`. Rare
+  plays (Safety, Replay Review, Pick Six, Hail Mary, Doinker, Two-Point Conversion, Red
   Zone Stop, Blocked Kick) have 1 copy each.
 - **📺 RedZone games** (a checkbox when hosting, `games.redzone`): phones deal twice
-  the common cards except Punt (175 cards), and a tip explains that anything shown,
+  the common cards except Punt (176 cards), and a tip explains that anything shown,
   replayed or announced counts. Point changes there also apply to games in progress.
   To see how cards are doing in real games, use the `game-review` skill.
 - **Updates:** phones check for a new version every 5 minutes and when the app comes

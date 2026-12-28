@@ -46,6 +46,8 @@ class FootballGame {
         this.finished = false;
         this.version = 0;
         this.tradeSeq = 0;   // the last 🔀 trade (by someone else) this hand includes
+        this.lastCallAt = 0;      // when the latest 📣 Last Call was sent (ms), or 0
+        this.playOnFrom = 0;      // the Last Call this player has played on past (its time), or 0
         this.cards = this.generateCards();
     }
     
@@ -75,7 +77,7 @@ class FootballGame {
     static MP_SAVE_KEY = 'football_mp_game';
 
     // Bump on every deploy: phones running an older copy offer (or do) a refresh.
-    static APP_VERSION = '2026-12-27.1';
+    static APP_VERSION = '2026-12-28.1';
 
     // ⭐ Rare and 🏆 legendary cards are jackpots: free to hold when the game ends.
     static isJackpot(card) {
@@ -87,6 +89,7 @@ class FootballGame {
     }
 
     handPenalty() {
+        if (!this.cardsPlayed) return 0;   // never played: the server doesn't score them
         return this.hand.reduce((total, card) => total + FootballGame.endPenalty(card), 0);
     }
 
@@ -103,8 +106,8 @@ class FootballGame {
         { name: 'Interception', points: 5, type: 'event', count: 3, rarity: 'uncommon', category: 'defensive' },
         { name: 'Turnover', points: 4, type: 'event', count: 3, rarity: 'uncommon', category: 'defensive' },
         { name: 'Any Score', points: 3, type: 'event', count: 3, rarity: 'common' },
-        { name: 'Loss of Yards', points: 2, type: 'event', count: 3, rarity: 'common' },
-        { name: 'Sack', points: 3, type: 'event', count: 4, rarity: 'common', category: 'defensive' },
+        { name: 'Loss of Yards', points: 2, type: 'event', count: 4, rarity: 'common' },
+        { name: 'Sack', points: 3, type: 'event', count: 3, rarity: 'common', category: 'defensive' },
         { name: 'Safety', points: 10, type: 'event', count: 1, rarity: 'rare' },
         { name: 'Penalty', points: 2, type: 'event', count: 4, rarity: 'common' },
         { name: 'First Down', points: 1, type: 'event', count: 8, rarity: 'common' },
@@ -123,13 +126,14 @@ class FootballGame {
         { name: 'Two-Point Conversion', points: 6, type: 'event', count: 1, rarity: 'rare' },
         { name: 'Red Zone Stop', points: 6, type: 'defensive', count: 1, rarity: 'rare' },
         { name: 'End of Quarter', points: 4, type: 'event', count: 4, rarity: 'uncommon' },
-        { name: "Coach's Challenge", points: 12, type: 'event', count: 1, rarity: 'rare' },
+        { name: 'Replay Review', points: 6, type: 'event', count: 1, rarity: 'rare' },
+        { name: 'Doinker', points: 12, type: 'event', count: 1, rarity: 'legendary' },
         { name: 'Discard', points: 0, type: 'special', count: 5, rarity: 'uncommon' },
         { name: 'Trade Deadline', points: 0, type: 'special', count: 3, rarity: 'uncommon', category: 'trade' }
     ];
 
     // Cards renamed since a game was saved: old name -> new name.
-    static RENAMED = { 'Challenge Flag': "Coach's Challenge" };
+    static RENAMED = { 'Challenge Flag': 'Replay Review', "Coach's Challenge": 'Replay Review' };
 
     // Cards taken out of the game. Saved games drop them when they load.
     static RETIRED = new Set(['Combo Boost']);
@@ -152,6 +156,8 @@ class FootballGame {
             swaps: this.swaps,
             swapsUsed: this.swapsUsed,
             tradeSeq: this.tradeSeq,
+            lastCallAt: this.lastCallAt,
+            playOnFrom: this.playOnFrom,
             idleSince: this.idleSince,
             finished: this.finished,
             hand: this.hand.map(c),
@@ -176,6 +182,8 @@ class FootballGame {
             : state.idleSince === null || !state.cardsPlayed ? null : Date.now();
         this.swapsUsed = Number.isInteger(state.swapsUsed) ? state.swapsUsed : 0;
         this.tradeSeq = Number(state.tradeSeq) || 0;
+        this.lastCallAt = Math.max(this.lastCallAt, Number(state.lastCallAt) || 0);
+        this.playOnFrom = Math.max(this.playOnFrom, Number(state.playOnFrom) || 0);
         this.finished = Boolean(state.finished);
         const kept = card => !FootballGame.RETIRED.has(card.name);
         this.cards = state.cards.map(e).filter(kept);
@@ -379,6 +387,7 @@ class FootballGame {
             }
             if (!this.mp.session) return;
             this.tickSwaps();
+            this.tickLastCall();
             this.tickKickoff();
             if (this.mp.session) this.loadGameName(this.mp.session.gameCode);   // kickoff may have moved
             // The live connection may have died while asleep: start a fresh one.
@@ -900,6 +909,7 @@ class FootballGame {
             reactions.forEach(r => this.addReaction(r));
             this.renderFeed();
             this.updateTicker(false);
+            if (this.refillsStopped()) this.displayHand();   // a Last Call went out while away
         } catch (err) {
             console.error(err);
         }
@@ -910,6 +920,7 @@ class FootballGame {
         this.feedIds.add(ev.id);
         this.feedEvents.push(ev);
         if (this.feedEvents.length > 150) this.feedEvents.shift();
+        this.noteLastCall(ev);
         return true;
     }
 
@@ -917,6 +928,7 @@ class FootballGame {
     onFeedEvent(ev) {
         if (!this.addFeedEvent(ev)) return;
         if (ev.kind === 'trade' && this.tradeIsWithMe(ev)) this.pickUpTrade(false, ev);
+        if (FootballGame.isLastCall(ev)) this.displayHand();
         this.renderFeed();
         const mine = this.mp.session && ev.player_id === this.mp.session.playerId;
         if (!mine && this.activeTab !== 'feed') {
@@ -1089,7 +1101,9 @@ class FootballGame {
                 if (me) return `🔀 ${ev.player_name} played Trade Deadline on you: you lost ${x.took}, got ${x.gave}`;
                 return `🔀 ${who} played Trade Deadline on ${ev.detail}: ${ev.player_name}'s ${x.gave} ⇄ ${ev.detail}'s ${x.took}`;
             }
-            case 'final_score': return `${FootballGame.placeLabel(ev.detail)} ${mine ? 'You' : ev.player_name}: ${this.ptsLabel(ev.points)}`;
+            case 'final_score':
+                if (ev.detail === 'dnp') return `🪑 ${mine ? 'You' : ev.player_name} didn't play`;
+                return `${FootballGame.placeLabel(ev.detail)} ${mine ? 'You' : ev.player_name}: ${this.ptsLabel(ev.points)}`;
             case 'winner':
                 return Number(ev.detail) > 1
                     ? `🏆 It's a tie! Congratulations ${ev.player_name}, ${this.ptsLabel(ev.points)} each!`
@@ -1255,6 +1269,7 @@ class FootballGame {
     // One-line summary at the top of the game screen, e.g. "2nd of 5 · leader: Sam 24".
     renderStandings(rows) {
         const el = document.getElementById('standings-line');
+        rows = rows.filter(r => !FootballGame.didNotPlay(r));
         const me = this.mp.session && rows.find(r => r.id === this.mp.session.playerId);
         if (!me) {
             el.style.display = 'none';
@@ -1267,7 +1282,7 @@ class FootballGame {
         // Short enough to fit the scoreboard bar on a phone.
         let text;
         if (rows.length === 1) {
-            text = 'invite friends';
+            text = me.finished ? 'final' : 'invite friends';
         } else if (rows.every(r => r.score === rows[0].score)) {
             text = `all ${rows.length} tied`;
         } else if (rank === 1 && tied) {
@@ -1284,7 +1299,13 @@ class FootballGame {
         el.style.display = '';
     }
 
+    // In a finished game, someone who never played a card isn't scored or ranked.
+    static didNotPlay(row) {
+        return row.finished && !row.cards_played;
+    }
+
     renderLeaderboard(rows) {
+        rows = [...rows].sort((a, b) => FootballGame.didNotPlay(a) - FootballGame.didNotPlay(b));   // last, whatever their score
         this.renderStandings(rows);
         const container = document.getElementById('game-leaderboard');
         container.innerHTML = '';
@@ -1296,10 +1317,12 @@ class FootballGame {
             const div = el('div', 'leaderboard-row');
             if (this.mp.session && row.id === this.mp.session.playerId) div.classList.add('me');
             // Tied scores share a rank (1, 2, 2, 4), matching the standings line.
-            const rank = el('span', 'leaderboard-rank', String(1 + rows.filter(r => r.score > row.score).length));
+            const out = FootballGame.didNotPlay(row);
+            const rank = el('span', 'leaderboard-rank',
+                out ? '–' : String(1 + rows.filter(r => !FootballGame.didNotPlay(r) && r.score > row.score).length));
             const name = el('span', 'leaderboard-name', row.name);
-            name.appendChild(el('div', 'leaderboard-meta', `${row.cards_played} cards${row.finished ? ' · final' : ''}`));
-            div.append(rank, name, el('span', 'leaderboard-score', String(row.score)));
+            name.appendChild(el('div', 'leaderboard-meta', out ? 'didn\'t play' : `${row.cards_played} cards${row.finished ? ' · final' : ''}`));
+            div.append(rank, name, el('span', 'leaderboard-score', out ? '–' : String(row.score)));
             container.appendChild(div);
         });
     }
@@ -1599,7 +1622,7 @@ class FootballGame {
             'Interception': 'Defense catches offensive pass',
             'Sack': 'QB tackled behind line of scrimmage for a loss',
             'Safety': 'Offensive player tackled in own end zone or intentional grounding in end zone',
-            'Penalty': 'Referee throws penalty flag',
+            'Penalty': 'The referee announces a penalty: accepted, declined or offsetting. A flag that gets picked up doesn\'t count',
             'First Down': 'Offensive team earns first down through yardage gained or penalty (excludes possession changes)',
             'Punt': 'Any punt, including pooch punts and punts that get muffed or blocked. Fake punts don\'t count',
             'Running Play': 'Ball carrier runs with it: handoffs, direct snaps, QB runs and scrambles. Kneel-downs count too',
@@ -1611,15 +1634,16 @@ class FootballGame {
             'Draw Cards': 'Add 2 cards to your hand (up to 10 card limit)',
             'Any Score': 'Any touchdown, field goal or safety, by either team: offense, defense or a return (a blocked or missed kick run back for a TD counts). Pros and college. The extra point or 2-point try after a TD doesn\'t count on its own',
             'Loss of Yards': 'The ball ends up behind where the play started: a sack, a tackle for loss, a bad snap, a kneel-down, or a penalty on the offense (false start, holding, delay of game). Any down, 4th down included',
-            'Turnover': 'The defense takes the ball: any interception or lost fumble (a fumble the offense keeps doesn\'t count)',
+            'Turnover': 'The defense takes the ball: any interception or lost fumble. A fumble the offense keeps, a turnover on downs and a missed field goal don\'t count',
             'Fumble Recovery': 'Opposing team recovers a fumble, resulting in change of possession (includes muffed punts - excludes same team recovering own fumble)',
             'Pick Six': 'Interception returned for touchdown',
             'Hail Mary': 'TD pass of 40+ yards: it must be a touchdown. It doesn\'t have to be a true Hail Mary heave',
             'Blocked Kick': 'Defense blocks field goal attempt, extra point, or punt',
             'Two-Point Conversion': 'Team attempts a 2-point conversion, made or not (includes the 2-point plays in college overtime)',
-            'Red Zone Stop': 'Offense fails to get any score in the red zone - including at end of half/game',
+            'Red Zone Stop': 'A drive reaches the 20-yard line or closer and ends with no points: a turnover, a stop on downs, a missed or blocked kick, or time runs out in the half or game',
             'End of Quarter': 'Any quarter ends: 1st, 2nd, 3rd or 4th (end of game or regulation), or an overtime period ends',
-            "Coach's Challenge": 'A coach asks for a replay review of a call. Pros: the coach throws the red flag. College: the coach calls timeout to request a review. Counts win or lose. Booth reviews started by the replay official don\'t count',
+            'Replay Review': 'The referee announces that a play is under review: a coach\'s challenge or one the booth starts, pros and college. Counts whether or not the call changes. Quick checks with no announcement don\'t count',
+            'Doinker': 'A kick hits an upright or the crossbar, on a field goal or an extra point. Counts whether or not it goes in',
             'Trade Deadline': 'Swap a random card from your hand with a random card from a random player\'s hand. Play it any time (once cards unlock). No undo',
             'Discard': 'Throw away one card you don\'t think will happen. Tap Discard, pick the card, confirm. It won\'t come back until your deck reshuffles'
         };
@@ -1744,7 +1768,7 @@ class FootballGame {
         });
         document.getElementById('undo-btn').onclick = () => this.undoLastPlay();
         document.getElementById('swap-btn').onclick = () => this.showSwapModal();
-        setInterval(() => { this.tickSwaps(); this.tickKickoff(); this.updateEndGameButton(); }, 30000);
+        setInterval(() => { this.tickSwaps(); this.tickLastCall(); this.tickKickoff(); this.updateEndGameButton(); }, 30000);
         document.getElementById('kickoff-start-btn').onclick = () => this.startNow();
         document.getElementById('kickoff-change-btn').onclick = () => this.openKickoffEdit();
         document.getElementById('kickoff-save-btn').onclick = () => this.saveKickoffEdit();
@@ -1997,7 +2021,43 @@ class FootballGame {
 
     // ---------- 📣 Last Call and 🏁 End, from the top bar (anyone can) ----------
 
-    static LAST_CALL = '📣 Last call! Play your last cards now. The game ends in about 2 minutes.';
+    static LAST_CALL = '📣 Last call! Play your last cards now: hands stop refilling. The game ends in about 2 minutes.';
+    static PLAY_ON_MS = 10 * 60 * 1000;
+
+    static isLastCall(ev) {
+        return ev.kind === 'chat' && (ev.detail || '').startsWith('📣 Last call!');
+    }
+
+    noteLastCall(ev) {
+        if (FootballGame.isLastCall(ev)) this.lastCallAt = Math.max(this.lastCallAt, Date.parse(ev.created_at) || 0);
+    }
+
+    // After a Last Call hands don't refill, so playing your last cards can't leave you holding 7 new ones.
+    refillsStopped() {
+        return this.lastCallAt > this.playOnFrom;
+    }
+
+    // The game went on after all: 10 minutes after a Last Call, a player down to 2 cards can ask for more.
+    canPlayOn() {
+        return !this.finished && this.refillsStopped() && this.hand.length <= 2 &&
+            Date.now() - this.lastCallAt >= FootballGame.PLAY_ON_MS;
+    }
+
+    playOn() {
+        if (!this.canPlayOn()) return;
+        this.playOnFrom = this.lastCallAt;
+        this.playHistory = [];   // an undo can't reach back past the new cards
+        this.hideUndoBar();
+        this.autoDrawCards();
+        this.displayHand();
+        this.updateDisplay();
+        this.persist();
+    }
+
+    // Shows the Draw button once the 10 minutes are up.
+    tickLastCall() {
+        if (this.canPlayOn() && !document.getElementById('play-on-btn')) this.displayHand();
+    }
 
     showEndMenu() {
         if (this.finished || !this.mp.session) return;
@@ -2006,14 +2066,15 @@ class FootballGame {
             call.disabled = true;
             if (await this.sendChat(FootballGame.LAST_CALL)) {
                 close();
-                this.showMessage('📣 Last call sent to everyone.', 'success');
+                this.displayHand();
+                this.showMessage('📣 Last call sent to everyone. Hands stop refilling.', 'success');
             } else {
                 call.disabled = false;
             }
         });
         box.append(
             el('div', 'modal-title confirm-title', `Wrap up ${this.gameLabel(this.mp.session) || `game ${this.mp.session.gameCode}`}`),
-            el('p', 'confirm-text', 'Send a last call so everyone can play their final cards, then end the game. ' +
+            el('p', 'confirm-text', 'Send a last call so everyone can play their final cards, then end the game. Hands stop refilling after a last call. ' +
                 'Ending posts every final score in the chat.'),
             this.buttonGroup(call,
                 this.button('🏁 End Game for Everyone', 'btn-danger', () => { close(); this.confirmEndGame(); }),
@@ -2181,6 +2242,7 @@ class FootballGame {
     }
     
     autoDrawCards() {
+        if (this.refillsStopped()) return;
         if (this.hand.length <= 2 && this.cards.length > 0) {
             this.drawToHandSize(7);
         } else if (this.hand.length <= 2 && this.cards.length === 0 && this.discardPile.length > 0) {
@@ -2563,6 +2625,19 @@ class FootballGame {
 
     updateHandStatus(statusEl, container) {
         const hasCards = this.cards.length > 0 || this.discardPile.length > 0;
+
+        if (this.refillsStopped()) {
+            if (this.finished) return;
+            statusEl.textContent = '📣 Last Call: your hand won\'t refill, so play what you can.';
+            statusEl.className = 'hand-notification hand-low';
+            statusEl.style.display = 'block';
+            if (this.canPlayOn() && hasCards) {
+                const btn = this.button('Game still going? Draw back to 7', 'btn-primary', () => this.playOn());
+                btn.id = 'play-on-btn';
+                statusEl.append(btn);
+            }
+            return;
+        }
         
         if (this.hand.length >= 10 && hasCards) {
             const drawCount = Math.min(7 - (this.hand.length - 1), this.cards.length);
@@ -2757,8 +2832,10 @@ class FootballGame {
             const handPenalty = this.handPenalty();
             const finalScore = row.score;
             const isNewBest = finalScore > this.personalBest;
-            this.updateStats();
-            this.saveStats();
+            if (this.cardsPlayed) {
+                this.updateStats();
+                this.saveStats();
+            }
             this.displayHand();
             this.updateDisplay();
             this.updateEndGameButton();
@@ -2873,7 +2950,9 @@ class FootballGame {
         subtitleEl.style.display = subtitle ? 'block' : 'none';
         document.getElementById('modal-base-score').textContent = baseScore;
         
-        if (cardsInHand > 0) {
+        if (!this.cardsPlayed) {
+            document.getElementById('modal-hand-penalty').textContent = 'Not counted: you didn\'t play';
+        } else if (cardsInHand > 0) {
             const cardsList = this.hand.map(card => FootballGame.isJackpot(card)
                 ? `${card.name} (free)` : `${card.name} (${this.ptsLabel(card.points)})`).join(', ');
             document.getElementById('modal-hand-penalty').textContent = 
